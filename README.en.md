@@ -7,7 +7,7 @@
 Frame is a screenshot and annotation tool.
 
 - **No installation required.** Just run `Frame.exe`.
-- **Your screenshots stay on your device.** Capture and annotation work locally.
+- **Frame runs locally. Your screenshots are never uploaded.
 - **Small executable.** About 130 KB.
 
 **Requirements:** Windows 10 or 11, 64-bit.
