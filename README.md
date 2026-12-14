@@ -1,6 +1,8 @@
 # Frame
 
-[Скачать Frame.exe для Windows 10/11 x64](https://github.com/t0deus/Frame-screenshot/releases/latest/download/Frame.exe)
+[![Скачать](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-1A7F37?style=for-the-badge "Frame.exe для Windows 10/11 x64")](https://github.com/t0deus/Frame-screenshot/releases/latest/download/Frame.exe)
+[![English](https://img.shields.io/badge/English-0969DA?style=for-the-badge)](README.en.md)
+[![Русский](https://img.shields.io/badge/%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-0969DA?style=for-the-badge)](README.md)
 
 Локальная программа для Windows 10/11 x64. Перенесите Frame.exe в папку с правами на запись. При первом применении настроек рядом появится settings.ini. Программа работает в трее. Повторный запуск EXE открывает настройки работающего экземпляра. Левый щелчок начинает выделение, правый открывает меню настроек и выхода. Если открыт редактор, повторный запуск возвращает фокус в него. При запуске проверяются только включённые сочетания. Если хотя бы одно недоступно, программа отправляет системное уведомление Windows и убирает временный значок из трея при завершении. Освободите клавиши и повторите запуск. Другие приложения не закрываются.
 
