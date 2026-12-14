@@ -1,27 +1,38 @@
 # Frame
 
-[![Download Frame.exe](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-1A7F37?style=for-the-badge "Frame.exe for Windows 10/11 x64")](https://github.com/t0deus/Frame-screenshot/releases/latest/download/Frame.exe)
+[![Download](https://img.shields.io/badge/Download-Releases-1A7F37?style=for-the-badge)](https://github.com/t0deus/Frame-screenshot/releases/latest)
 [![English](https://img.shields.io/badge/English-0969DA?style=for-the-badge)](README.en.md)
-[![Русский](https://img.shields.io/badge/%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-0969DA?style=for-the-badge)](README.md)
+[![Русский](https://img.shields.io/badge/Русский-0969DA?style=for-the-badge)](README.md)
 
-A lightweight screenshot and annotation tool for Windows 10/11 x64. Download and run `Frame.exe`. It runs in the system tray and stores settings next to the EXE.
+Code written with AI.
 
-- **Print Screen** — select an area.
-- **Shift + Print Screen** — copy the entire monitor under the pointer.
-- **Ctrl + C** — copy the selection.
-- **Ctrl + S** — save as PNG, JPEG, or BMP.
+Frame is a screenshot and annotation tool. **The EXE is about 145 KB.**
 
-The editor includes a brush, highlighter, arrows, shapes, and text. In Settings, you can change shortcuts, switch languages, and enable startup with Windows.
+**Requirements:** Windows 10 or 11, 64-bit.
+
+## Features
+
+- Capture a selected area or the monitor under the pointer.
+- Copy captures right away or save them as PNG, JPEG, or BMP.
+- Annotate with a brush, highlighter, lines, arrows, rectangles, ellipses, and text.
+- Keep Frame in the system tray. Change shortcuts and interface language in Settings.
 
 ## Build
 
-From the project folder in PowerShell:
+<details>
+<summary>Instructions for developers</summary>
+
+Building requires Python and PowerShell. Python installs the Zig package, which provides the compiler. Zig is only needed to build Frame, not to run it.
 
 ```powershell
 python -m pip install --target .tools ziglang==0.13.0
 ./build.ps1
 ```
 
-The build creates `build/Frame.exe`.
+The executable is created at `build/Frame.exe`.
 
-Yes, this was made with AI.
+</details>
+
+## License
+
+Frame is distributed under the [MIT License](LICENSE). You may use, modify, and distribute the software if you include the copyright notice and license text.
