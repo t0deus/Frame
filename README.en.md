@@ -23,3 +23,5 @@ python -m pip install --target .tools ziglang==0.13.0
 ```
 
 The build creates `build/Frame.exe`.
+
+Да это сделано ИИ
