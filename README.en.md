@@ -11,7 +11,7 @@ A lightweight screenshot and annotation tool for Windows 10/11 x64. Download and
 - **Ctrl + C** — copy the selection.
 - **Ctrl + S** — save as PNG, JPEG, or BMP.
 
-The editor includes a brush, highlighter, arrows, shapes, and text. In Settings, you can change shortcuts, switch languages, and enable startup with Windows. The Other tab in Settings links to the GitHub repository.
+The editor includes a brush, highlighter, arrows, shapes, and text. In Settings, you can change shortcuts, switch languages, and enable startup with Windows.
 
 ## Build
 
