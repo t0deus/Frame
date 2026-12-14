@@ -14,7 +14,8 @@ Frame - программа для снимков экрана и разметк�
 
 Запустите `Frame.exe` из папки с правами на запись. Настройки хранятся в `settings.ini` рядом с EXE.
 
-> У `Frame.exe` нет цифровой подписи, поэтому при запуске Windows SmartScreen может показать предупреждение.
+> [!WARNING]
+> **Цифровая подпись.** У `Frame.exe` нет цифровой подписи. Windows SmartScreen может показать предупреждение при запуске. Скачивайте программу только из [Releases](https://github.com/t0deus/Frame/releases).
 
 ![Frame выделяет область в Paint.NET и отмечает кисть рамкой и стрелкой](assets/frame-demo.gif)
 
