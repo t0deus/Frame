@@ -1,12 +1,16 @@
 # Frame
 
-[![Download](https://img.shields.io/badge/Download-Releases-1A7F37?style=for-the-badge)](https://github.com/t0deus/Frame-screenshot/releases/latest)
+[![Releases](https://img.shields.io/badge/Releases-1A7F37?style=for-the-badge)](https://github.com/t0deus/Frame-screenshot/releases/latest)
 [![English](https://img.shields.io/badge/English-0969DA?style=for-the-badge)](README.en.md)
 [![Русский](https://img.shields.io/badge/Русский-0969DA?style=for-the-badge)](README.md)
 
 Frame is a screenshot and annotation tool. **The EXE is about 145 KB.**
 
 **Requirements:** Windows 10 or 11, 64-bit.
+
+No installation required. Run `Frame.exe` from a folder you can write to. Frame stores settings in `settings.ini` next to the EXE.
+
+> Windows SmartScreen may show a warning when you run `Frame.exe` because the file is unsigned.
 
 ![Selecting an area in Paint.NET and marking the brush with a rectangle and arrow in Frame](assets/frame-demo.gif)
 
@@ -16,6 +20,17 @@ Frame is a screenshot and annotation tool. **The EXE is about 145 KB.**
 - Copy captures right away or save them as PNG, JPEG, or BMP.
 - Annotate with a brush, highlighter, lines, arrows, rectangles, ellipses, and text.
 - Keep Frame in the system tray. Change shortcuts and interface language in Settings.
+
+## Default shortcuts
+
+| Shortcut | Action |
+|---|---|
+| Print Screen | Select an area |
+| Shift + Print Screen | Copy the entire screen under the pointer |
+| Ctrl + C or Enter | Copy the selection |
+| Ctrl + S | Save to a file |
+| Ctrl + Z / Ctrl + Y | Undo / redo |
+| Esc | Leave drawing mode or close the capture |
 
 ## Build
 
@@ -33,8 +48,6 @@ The executable is created at `build/Frame.exe`.
 
 </details>
 
-## License
-
-Frame is distributed under the [MIT License](LICENSE). You may use, modify, and distribute the software if you include the copyright notice and license text.
+[MIT License](LICENSE)
 
 Code written with AI.

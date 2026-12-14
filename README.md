@@ -1,12 +1,16 @@
 # Frame
 
-[![Скачать](https://img.shields.io/badge/Скачать-Releases-1A7F37?style=for-the-badge)](https://github.com/t0deus/Frame-screenshot/releases/latest)
+[![Releases](https://img.shields.io/badge/Releases-1A7F37?style=for-the-badge)](https://github.com/t0deus/Frame-screenshot/releases/latest)
 [![English](https://img.shields.io/badge/English-0969DA?style=for-the-badge)](README.en.md)
 [![Русский](https://img.shields.io/badge/Русский-0969DA?style=for-the-badge)](README.md)
 
 Frame — программа для снимков экрана и разметки. **Размер EXE около 145 КБ.**
 
 **Системные требования:** Windows 10 или 11, 64-разрядная система.
+
+Установка не нужна. Запустите `Frame.exe` из папки с правами на запись. Настройки хранятся в `settings.ini` рядом с EXE.
+
+> У `Frame.exe` нет цифровой подписи, поэтому при запуске Windows SmartScreen может показать предупреждение.
 
 ![Frame выделяет область в Paint.NET и отмечает кисть рамкой и стрелкой](assets/frame-demo.gif)
 
@@ -16,6 +20,17 @@ Frame — программа для снимков экрана и размет�
 - Сразу копировать снимок или сохранять его в PNG, JPEG и BMP.
 - Добавлять кисть, маркер, линии, стрелки, прямоугольники, эллипсы и текст.
 - Работать в системном трее. Горячие клавиши и язык интерфейса можно менять в настройках.
+
+## Горячие клавиши по умолчанию
+
+| Клавиши | Действие |
+|---|---|
+| Print Screen | Выделить область |
+| Shift + Print Screen | Скопировать весь экран монитора под курсором |
+| Ctrl + C или Enter | Скопировать выделение |
+| Ctrl + S | Сохранить в файл |
+| Ctrl + Z / Ctrl + Y | Отменить / повторить действие |
+| Esc | Выйти из режима рисования или закрыть снимок |
 
 ## Сборка
 
@@ -33,8 +48,6 @@ python -m pip install --target .tools ziglang==0.13.0
 
 </details>
 
-## Лицензия
-
-Frame распространяется по лицензии [MIT](LICENSE). Можно использовать, изменять и распространять программу с сохранением уведомления об авторских правах и текста лицензии.
+[Лицензия MIT](LICENSE)
 
 Код написан с помощью ИИ.
