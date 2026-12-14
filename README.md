@@ -4,11 +4,11 @@
 [![English](https://img.shields.io/badge/English-0969DA?style=for-the-badge)](README.en.md)
 [![Русский](https://img.shields.io/badge/Русский-0969DA?style=for-the-badge)](README.md)
 
-Код написан с помощью ИИ.
-
 Frame — программа для снимков экрана и разметки. **Размер EXE около 145 КБ.**
 
 **Системные требования:** Windows 10 или 11, 64-разрядная система.
+
+![Frame выделяет область в Paint.NET и отмечает кисть рамкой и стрелкой](assets/frame-demo.gif)
 
 ## Что умеет
 
@@ -36,3 +36,5 @@ python -m pip install --target .tools ziglang==0.13.0
 ## Лицензия
 
 Frame распространяется по лицензии [MIT](LICENSE). Можно использовать, изменять и распространять программу с сохранением уведомления об авторских правах и текста лицензии.
+
+Код написан с помощью ИИ.

@@ -4,11 +4,11 @@
 [![English](https://img.shields.io/badge/English-0969DA?style=for-the-badge)](README.en.md)
 [![Русский](https://img.shields.io/badge/Русский-0969DA?style=for-the-badge)](README.md)
 
-Code written with AI.
-
 Frame is a screenshot and annotation tool. **The EXE is about 145 KB.**
 
 **Requirements:** Windows 10 or 11, 64-bit.
+
+![Selecting an area in Paint.NET and marking the brush with a rectangle and arrow in Frame](assets/frame-demo.gif)
 
 ## Features
 
@@ -36,3 +36,5 @@ The executable is created at `build/Frame.exe`.
 ## License
 
 Frame is distributed under the [MIT License](LICENSE). You may use, modify, and distribute the software if you include the copyright notice and license text.
+
+Code written with AI.
