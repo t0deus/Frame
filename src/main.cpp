@@ -100,6 +100,10 @@ static LRESULT CALLBACK dispatch(HWND h,UINT m,WPARAM wp,LPARAM lp){
     }
     if(m==taskbar&&taskbar){addIcon();return 0;}
     switch(m){
+    case updateResultMessage:
+        latestFrameVersion=wp;
+        showFrameUpdate();
+        return 0;
     case WM_APP+2:
         if(!overlay::busy){
             if(overlay::wnd) SetForegroundWindow(overlay::wnd);

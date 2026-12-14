@@ -1,7 +1,8 @@
 #pragma once
 #include "autostart.h"
+#include "update_check.h"
 static HWND settings;
-static HICON settingsGitHubIcon;
+static HICON settingsGitHubIcon,settingsPreviewIcon;
 static HICON settingsIcons[2];
 static constexpr wchar_t githubProjectUrl[]=L"https://github.com/t0deus/Frame-screenshot";
 
@@ -19,6 +20,10 @@ static void setSettingsIcons(HWND dialogWindow){
     settingsGitHubIcon=(HICON)LoadImageW(instance,MAKEINTRESOURCEW(101),IMAGE_ICON,size,size,0);
     if(settingsGitHubIcon)
         SendDlgItemMessageW(dialogWindow,51,STM_SETICON,(WPARAM)settingsGitHubIcon,0);
+    const int preview=MulDiv(128,dpi,96);
+    settingsPreviewIcon=(HICON)LoadImageW(instance,MAKEINTRESOURCEW(100),IMAGE_ICON,preview,preview,0);
+    if(settingsPreviewIcon)
+        SendDlgItemMessageW(dialogWindow,52,STM_SETICON,(WPARAM)settingsPreviewIcon,0);
 }
 static bool registered[2];
 static bool autostartAtOpen,autostartStateKnown;
@@ -153,10 +158,23 @@ static void keyLabels(){
         SetDlgItemText(settings,31+i*2,listening==i?tr(L"Press keys…",L"Нажмите клавиши…"):text);
     }
 }
+static void showFrameUpdate(){
+    if(!settings) return;
+    wchar_t label[96]{};
+    if(latestFrameVersion)
+        swprintf(label,_countof(label),tr(L"<a>New version %u.%u.%u</a>",L"<a>Новая версия %u.%u.%u</a>"),
+                 unsigned((latestFrameVersion>>32)&65535),unsigned((latestFrameVersion>>16)&65535),
+                 unsigned(latestFrameVersion&65535));
+    SetDlgItemTextW(settings,53,label);
+    ShowWindow(GetDlgItem(settings,53),
+               latestFrameVersion&&TabCtrl_GetCurSel(GetDlgItem(settings,10))==3?SW_SHOW:SW_HIDE);
+}
 static void tabPage(){
     int idx=TabCtrl_GetCurSel(GetDlgItem(settings,10));
-    for(int i=20;i<=51;i++) if(GetDlgItem(settings,i))
+    for(int i=20;i<=52;i++) if(GetDlgItem(settings,i))
         ShowWindow(GetDlgItem(settings,i),i/10==idx+2?SW_SHOW:SW_HIDE);
+    showFrameUpdate();
+    if(idx==3) queueFrameReleaseCheck();
     listening=-1; keyLabels();
 }
 static bool recordKey(MSG m){
@@ -259,8 +277,8 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
             tabPage();
             return TRUE;
         }
-        if(notification.idFrom==50&&(notification.code==NM_CLICK||notification.code==NM_RETURN)){
-            if(reinterpret_cast<INT_PTR>(ShellExecuteW(h,L"open",githubProjectUrl,nullptr,nullptr,SW_SHOWNORMAL))<=32)
+        if((notification.idFrom==50||notification.idFrom==53)&&(notification.code==NM_CLICK||notification.code==NM_RETURN)){
+            if(reinterpret_cast<INT_PTR>(ShellExecuteW(h,L"open",notification.idFrom==53?releasesUrl:githubProjectUrl,nullptr,nullptr,SW_SHOWNORMAL))<=32)
                 error(h,tr(L"Could not open GitHub.",L"Не удалось открыть GitHub."));
             return TRUE;
         }
@@ -270,6 +288,8 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
     if(m==WM_NCDESTROY){
         if(settingsGitHubIcon) DestroyIcon(settingsGitHubIcon);
         settingsGitHubIcon=nullptr;
+        if(settingsPreviewIcon) DestroyIcon(settingsPreviewIcon);
+        settingsPreviewIcon=nullptr;
         for(auto& icon : settingsIcons){
             if(icon) DestroyIcon(icon);
             icon=nullptr;

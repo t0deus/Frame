@@ -4,7 +4,7 @@
 [![English](https://img.shields.io/badge/English-0969DA?style=for-the-badge)](README.en.md)
 [![Русский](https://img.shields.io/badge/Русский-0969DA?style=for-the-badge)](README.md)
 
-Frame is a screenshot and annotation tool. **The EXE is about 145 KB.**
+Frame is a screenshot and annotation tool. **The EXE is about 130 KB.**
 
 **Requirements:** Windows 10 or 11, 64-bit.
 
@@ -20,6 +20,7 @@ No installation required. Run `Frame.exe` from a folder you can write to. Frame 
 - Copy captures right away or save them as PNG, JPEG, or BMP.
 - Annotate with a brush, highlighter, lines, arrows, rectangles, ellipses, and text.
 - Keep Frame in the system tray. Change shortcuts and interface language in Settings.
+- Frame checks GitHub for updates when you open the Other tab.
 
 ## Default shortcuts
 
