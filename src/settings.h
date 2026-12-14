@@ -1,6 +1,25 @@
 #pragma once
 #include "autostart.h"
 static HWND settings;
+static HICON settingsGitHubIcon;
+static HICON settingsIcons[2];
+static constexpr wchar_t githubProjectUrl[]=L"https://github.com/t0deus/Frame-screenshot";
+
+static void setSettingsIcons(HWND dialogWindow){
+    UINT dpi=GetDpiForWindow(dialogWindow);
+    const WPARAM sizes[]={ICON_SMALL,ICON_BIG};
+    for(int i=0;i<_countof(sizes);i++){
+        WPARAM sizeClass=sizes[i];
+        int cx=GetSystemMetricsForDpi(sizeClass==ICON_SMALL?SM_CXSMICON:SM_CXICON,dpi);
+        int cy=GetSystemMetricsForDpi(sizeClass==ICON_SMALL?SM_CYSMICON:SM_CYICON,dpi);
+        settingsIcons[i]=(HICON)LoadImageW(instance,MAKEINTRESOURCEW(100),IMAGE_ICON,cx,cy,0);
+        if(settingsIcons[i]) SendMessageW(dialogWindow,WM_SETICON,sizeClass,(LPARAM)settingsIcons[i]);
+    }
+    const int size=MulDiv(16,dpi,96);
+    settingsGitHubIcon=(HICON)LoadImageW(instance,MAKEINTRESOURCEW(101),IMAGE_ICON,size,size,0);
+    if(settingsGitHubIcon)
+        SendDlgItemMessageW(dialogWindow,51,STM_SETICON,(WPARAM)settingsGitHubIcon,0);
+}
 static bool registered[2];
 static bool autostartAtOpen,autostartStateKnown;
 static wchar_t ini[MAX_PATH];
@@ -136,7 +155,7 @@ static void keyLabels(){
 }
 static void tabPage(){
     int idx=TabCtrl_GetCurSel(GetDlgItem(settings,10));
-    for(int i=20;i<=45;i++) if(GetDlgItem(settings,i))
+    for(int i=20;i<=51;i++) if(GetDlgItem(settings,i))
         ShowWindow(GetDlgItem(settings,i),i/10==idx+2?SW_SHOW:SW_HIDE);
     listening=-1; keyLabels();
 }
@@ -171,11 +190,11 @@ static bool recordKey(MSG m){
 static void localize(){
     HWND h=settings;
     SetWindowText(h,tr(L"Frame Settings",L"Настройки Frame"));
-    LPCWSTR tabs[]={tr(L"General",L"Основные"),tr(L"Hotkeys",L"Горячие клавиши"),tr(L"Formats",L"Форматы")};
+    LPCWSTR tabs[]={tr(L"General",L"Основные"),tr(L"Hotkeys",L"Горячие клавиши"),tr(L"Formats",L"Форматы"),tr(L"Other",L"Другое")};
     HWND tab=GetDlgItem(h,10);
     int sel=TabCtrl_GetCurSel(tab);
     TabCtrl_DeleteAllItems(tab);
-    for(int i=0;i<3;i++){
+    for(int i=0;i<_countof(tabs);i++){
         TCITEM item{}; item.mask=TCIF_TEXT; item.pszText=const_cast<LPWSTR>(tabs[i]);
         TabCtrl_InsertItem(tab,i,&item);
     }
@@ -209,6 +228,7 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
     }
     if(m==WM_INITDIALOG){
         settings=h; draft=cfg;
+        setSettingsIcons(h);
         autostartStateKnown=autostartRead(HKEY_CURRENT_USER,autostartAtOpen);
         CheckDlgButton(h,25,autostartStateKnown&&autostartAtOpen);
         EnableWindow(GetDlgItem(h,25),autostartStateKnown);
@@ -233,9 +253,29 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
         SetDlgItemInt(h,43,SendDlgItemMessage(h,44,TBM_GETPOS,0,0),FALSE);
         return TRUE;
     }
-    if(m==WM_NOTIFY&&((NMHDR*)lp)->code==TCN_SELCHANGE){tabPage();return TRUE;}
+    if(m==WM_NOTIFY){
+        const auto& notification=*reinterpret_cast<NMHDR*>(lp);
+        if(notification.idFrom==10&&notification.code==TCN_SELCHANGE){
+            tabPage();
+            return TRUE;
+        }
+        if(notification.idFrom==50&&(notification.code==NM_CLICK||notification.code==NM_RETURN)){
+            if(reinterpret_cast<INT_PTR>(ShellExecuteW(h,L"open",githubProjectUrl,nullptr,nullptr,SW_SHOWNORMAL))<=32)
+                error(h,tr(L"Could not open GitHub.",L"Не удалось открыть GitHub."));
+            return TRUE;
+        }
+    }
     if(m==WM_CLOSE){DestroyWindow(h);return TRUE;}
     if(m==WM_DESTROY){settings=nullptr;listening=-1;autostartStateKnown=false;return TRUE;}
+    if(m==WM_NCDESTROY){
+        if(settingsGitHubIcon) DestroyIcon(settingsGitHubIcon);
+        settingsGitHubIcon=nullptr;
+        for(auto& icon : settingsIcons){
+            if(icon) DestroyIcon(icon);
+            icon=nullptr;
+        }
+        return FALSE;
+    }
     if(m!=WM_COMMAND) return FALSE;
     int id=LOWORD(wp);
     if(id==2){DestroyWindow(h);return TRUE;}

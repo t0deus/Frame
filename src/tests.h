@@ -129,8 +129,29 @@ static int tests(){
     check(first&&first==settings,"Repeat activation reuses settings");
     if(settings) DestroyWindow(settings);
     HWND h=CreateDialog(instance,MAKEINTRESOURCE(1),nullptr,dialog);
-    check(h&&TabCtrl_GetItemCount(GetDlgItem(h,10))==3&&GetDlgItemInt(h,43,nullptr,FALSE)==cfg.quality,"Settings");
+    check(h&&TabCtrl_GetItemCount(GetDlgItem(h,10))==4&&GetDlgItemInt(h,43,nullptr,FALSE)==cfg.quality,"Settings");
     if(h){
+        check(SendMessage(h,WM_GETICON,ICON_SMALL,0)&&SendMessage(h,WM_GETICON,ICON_BIG,0),
+              "Frame icon installed on settings dialog");
+        HWND tab=GetDlgItem(h,10),github=GetDlgItem(h,50),githubIcon=GetDlgItem(h,51);
+        check(github&&githubIcon&&!(GetWindowLongPtr(github,GWL_STYLE)&WS_VISIBLE)&&
+              !(GetWindowLongPtr(githubIcon,GWL_STYLE)&WS_VISIBLE),"GitHub link and icon hidden on General tab");
+        TabCtrl_SetCurSel(tab,3);
+        NMHDR changed{tab,10,TCN_SELCHANGE};
+        SendMessage(h,WM_NOTIFY,10,(LPARAM)&changed);
+        RECT linkRect{},iconRect{};
+        LITEM link{};
+        link.mask=LIF_ITEMINDEX|LIF_STATE;
+        link.stateMask=LIS_ENABLED;
+        check((GetWindowLongPtr(github,GWL_STYLE)&(WS_VISIBLE|WS_TABSTOP))==(WS_VISIBLE|WS_TABSTOP)&&
+              (GetWindowLongPtr(githubIcon,GWL_STYLE)&WS_VISIBLE)&&
+              !(GetWindowLongPtr(GetDlgItem(h,25),GWL_STYLE)&WS_VISIBLE)&&
+              SendMessage(github,LM_GETITEM,0,(LPARAM)&link)&&(link.state&LIS_ENABLED)&&
+              SendMessage(githubIcon,STM_GETICON,0,0)&&
+              GetWindowRect(github, &linkRect)&&GetWindowRect(githubIcon, &iconRect)&&
+              iconRect.right<=linkRect.left,"Other tab shows an enabled GitHub hyperlink beside its icon");
+        TabCtrl_SetCurSel(tab,0);
+        SendMessage(h,WM_NOTIFY,10,(LPARAM)&changed);
         RECT prev{},next{};
         bool ordered=true;
         int items[]={25,22,23,24,26,21};

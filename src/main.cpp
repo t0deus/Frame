@@ -146,7 +146,8 @@ static LRESULT CALLBACK dispatch(HWND h,UINT m,WPARAM wp,LPARAM lp){
 int WINAPI WinMain(HINSTANCE app,HINSTANCE,char* cmd,int){
     instance=app;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    InitCommonControls();
+    INITCOMMONCONTROLSEX controls{sizeof(controls),ICC_WIN95_CLASSES|ICC_LINK_CLASS};
+    InitCommonControlsEx(&controls);
     GetModuleFileName(nullptr,ini,MAX_PATH);
     auto sep=wcsrchr(ini,L'\\');
     if(!sep||sep-ini>MAX_PATH-16) return 1;

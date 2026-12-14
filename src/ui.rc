@@ -2,10 +2,11 @@
 #include <commctrl.h>
 1 24 "app.manifest"
 100 ICON "app.ico"
+101 ICON "github.ico"
 
 1 VERSIONINFO
- FILEVERSION 0,2,20,0
- PRODUCTVERSION 0,2,20,0
+ FILEVERSION 0,2,21,0
+ PRODUCTVERSION 0,2,21,0
  FILEOS VOS_NT_WINDOWS32
  FILETYPE VFT_APP
 BEGIN
@@ -14,11 +15,11 @@ BEGIN
   BLOCK "040904B0"
   BEGIN
    VALUE "FileDescription", "Frame"
-   VALUE "FileVersion", "0.2.20"
+   VALUE "FileVersion", "0.2.21"
    VALUE "InternalName", "Frame"
    VALUE "OriginalFilename", "Frame.exe"
    VALUE "ProductName", "Frame"
-   VALUE "ProductVersion", "0.2.20"
+   VALUE "ProductVersion", "0.2.21"
   END
  END
  BLOCK "VarFileInfo"
@@ -50,6 +51,8 @@ BEGIN
  CONTROL "",44,"msctls_trackbar32",TBS_NOTICKS | WS_TABSTOP,155,49,104,19
  EDITTEXT 43,262,50,28,15,ES_NUMBER | ES_CENTER | WS_TABSTOP
  LTEXT "",45,16,78,271,29
+ CONTROL "",51,"Static",SS_ICON | SS_CENTERIMAGE,16,27,12,12
+ CONTROL "<a>GitHub</a>",50,"SysLink",WS_TABSTOP,31,28,70,12
  DEFPUSHBUTTON "OK",1,200,137,49,15
  PUSHBUTTON "",2,253,137,49,15
 END
