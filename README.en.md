@@ -7,14 +7,15 @@
 Frame is a screenshot and annotation tool.
 
 - **No installation required.** Just run `Frame.exe`.
-- **Frame runs locally. Your screenshots are never uploaded.
+- **Frame runs locally.** Your screenshots are never uploaded.
 - **Small executable.** About 130 KB.
 
 **Requirements:** Windows 10 or 11, 64-bit.
 
 Run `Frame.exe` from a folder you can write to. Frame stores settings in `settings.ini` next to the EXE.
 
-> Windows SmartScreen may show a warning when you run `Frame.exe` because the file is unsigned.
+> [!WARNING]
+> **Digital signature.** `Frame.exe` is not digitally signed, so Windows SmartScreen may show a warning when you run it. Download Frame only from this repository’s [Releases](https://github.com/t0deus/Frame/releases).
 
 ![Selecting an area in Paint.NET and marking the brush with a rectangle and arrow in Frame](assets/frame-demo.gif)
 
