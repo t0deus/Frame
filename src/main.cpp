@@ -165,9 +165,11 @@ int WINAPI WinMain(HINSTANCE app,HINSTANCE,char* cmd,int){
 #ifdef TEST_BUILD
     return tests();
 #endif
+    const bool startup=cmd&&strcmp(cmd,"--startup")==0;
     HANDLE singleton=CreateMutex(nullptr,FALSE,L"Local\\UntitlenScreenshot.01");
     if(!singleton) return 1;
     if(GetLastError()==ERROR_ALREADY_EXISTS){
+        if(startup){CloseHandle(singleton);return 0;}
         for(int i=0;i<50;i++){
             HWND existing=FindWindow(L"UntitlenHost",title);
             if(!existing) existing=FindWindow(L"UntitlenHost",L"Untitlen Screenshot");
@@ -203,6 +205,7 @@ int WINAPI WinMain(HINSTANCE app,HINSTANCE,char* cmd,int){
     taskbar=RegisterWindowMessage(L"TaskbarCreated");
     initIcon();
     if(!addIcon()){error(host,tr(L"Tray unavailable.",L"Недоступен системный трей."));return 3;}
+    if(!startup) repairStartupPath();
     if(repairKeys){
         preferences();
         error(settings,tr(L"A shortcut reserved for editing was disabled. Choose another one in Hotkeys.",

@@ -19,6 +19,14 @@ static bool autostartPath(wchar_t (&quoted)[MAX_PATH+3]){
     return swprintf(quoted,_countof(quoted),L"\"%ls\"",exe)>0;
 }
 
+static constexpr wchar_t startupArg[]=L" --startup";
+
+static bool startupCommand(wchar_t (&command)[MAX_PATH+3]){
+    if(!autostartPath(command)||wcslen(command)+_countof(startupArg)>MAX_PATH) return false;
+    wcscat(command,startupArg);
+    return true;
+}
+
 static RunEntry inspectRunEntry(HKEY key,LPCWSTR expected,LPCWSTR name=runName){
     wchar_t value[MAX_PATH+3]{};
     DWORD bytes=sizeof(value),type=0;
@@ -62,6 +70,8 @@ static bool autostartRead(HKEY root,bool& enabled){
     if(result==ERROR_FILE_NOT_FOUND||result==ERROR_PATH_NOT_FOUND) return true;
     if(result!=ERROR_SUCCESS) return false;
     RunEntry state=inspectRunEntry(key,expected);
+    wchar_t command[MAX_PATH+3]{};
+    if(state==RunEntry::Other&&startupCommand(command)) state=inspectRunEntry(key,command);
     RunEntry legacy=inspectLegacyRunEntry(key,expected);
     RegCloseKey(key);
     enabled=state==RunEntry::Current||legacy==RunEntry::Current;
@@ -80,24 +90,60 @@ static bool autostartWrite(HKEY root,bool enabled){
     }
     if(result!=ERROR_SUCCESS) return false;
     RunEntry legacy=inspectLegacyRunEntry(key,expected);
-    bool ok=legacy!=RunEntry::Error&&updateRunEntry(key,expected,enabled);
+    wchar_t command[MAX_PATH+3]{};
+    bool old=inspectRunEntry(key,expected)==RunEntry::Current;
+    bool ok=legacy!=RunEntry::Error&&((old&&!enabled)?updateRunEntry(key,expected,false):
+        startupCommand(command)&&updateRunEntry(key,command,enabled));
     if(ok&&legacy==RunEntry::Current) ok=RegDeleteValueW(key,legacyRunName)==ERROR_SUCCESS;
     RegCloseKey(key);
     return ok;
 }
 
-// Offer migration only for the exact quoted Frame.exe command used by this app.
+// Offer migration only for quoted Frame paths with an optional startup flag.
 static bool previousFrameCommand(HKEY key,wchar_t (&path)[MAX_PATH+3]){
     DWORD bytes=sizeof(path),type=0;
     if(RegQueryValueExW(key,runName,nullptr,&type,(BYTE*)path,&bytes)!=ERROR_SUCCESS||
        type!=REG_SZ||bytes<2*sizeof(wchar_t)||bytes%sizeof(wchar_t)||
        path[bytes/sizeof(wchar_t)-1]!=0||path[0]!=L'"') return false;
+    if(bytes!=(wcslen(path)+1)*sizeof(wchar_t)) return false;
+    const wchar_t* quote=wcschr(path+1,L'"');
+    if(!quote||(quote[1]&&wcscmp(quote+1,startupArg))) return false;
     const wchar_t* name=wcsrchr(path,L'\\');
-    return name&&!_wcsicmp(name,L"\\Frame.exe\"")&&wcschr(path+1,L'"')==path+wcslen(path)-1;
+    if(!name) return false;
+    if(quote-name==10&&!_wcsnicmp(name,L"\\Frame.exe",10)) return true;
+    // Browsers append a number to duplicate downloads, e.g. Frame (1).exe.
+    if(_wcsnicmp(name,L"\\Frame (",8)!=0) return false;
+    const wchar_t* number=name+8;
+    const wchar_t* end=number;
+    while(*end>=L'0'&&*end<=L'9') ++end;
+    return end!=number&&quote-end==5&&!_wcsnicmp(end,L").exe",5);
 }
 
 static bool replaceStartupCommand(HKEY key,LPCWSTR before,LPCWSTR after){
     if(inspectRunEntry(key,before)!=RunEntry::Current) return false;
     return RegSetValueExW(key,runName,0,REG_SZ,(const BYTE*)after,
                           DWORD((wcslen(after)+1)*sizeof(wchar_t)))==ERROR_SUCCESS;
+}
+
+// Never create a Run entry on launch. Upgrade an existing one or repair a lost file.
+static void repairStartupPath(){
+    wchar_t command[MAX_PATH+3]{},previous[MAX_PATH+3]{},current[MAX_PATH+3]{};
+    if(!startupCommand(command)||!autostartPath(current)) return;
+    HKEY key{};
+    if(RegOpenKeyExW(HKEY_CURRENT_USER,runKey,0,KEY_QUERY_VALUE|KEY_SET_VALUE,&key)!=ERROR_SUCCESS) return;
+    bool repair=inspectRunEntry(key,current)==RunEntry::Current;
+    if(repair) wcscpy(previous,current);
+    else if(previousFrameCommand(key,previous)&&_wcsicmp(previous,command)){
+        wchar_t file[MAX_PATH+3]{};
+        wcscpy(file,previous+1);
+        *wcschr(file,L'"')=0;
+        wchar_t drive[]={file[0],L':',L'\\',0};
+        if(file[1]==L':'&&file[2]==L'\\'&&GetDriveTypeW(drive)==DRIVE_FIXED&&
+           GetFileAttributesW(file)==INVALID_FILE_ATTRIBUTES){
+            DWORD err=GetLastError();
+            repair=err==ERROR_FILE_NOT_FOUND||err==ERROR_PATH_NOT_FOUND;
+        }
+    }
+    if(repair) replaceStartupCommand(key,previous,command);
+    RegCloseKey(key);
 }

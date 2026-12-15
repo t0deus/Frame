@@ -339,7 +339,7 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
     wchar_t previous[MAX_PATH+3]{},expected[MAX_PATH+3]{};
     HKEY migrationKey=nullptr;
     if(autostartChanged&&!autostartWrite(HKEY_CURRENT_USER,autostartNow)){
-        bool canMove=autostartNow&&autostartPath(expected)&&
+        bool canMove=autostartNow&&startupCommand(expected)&&
             RegOpenKeyExW(HKEY_CURRENT_USER,runKey,0,KEY_QUERY_VALUE|KEY_SET_VALUE,&migrationKey)==ERROR_SUCCESS&&
             previousFrameCommand(migrationKey,previous)&&_wcsicmp(previous,expected)!=0;
         if(canMove){
