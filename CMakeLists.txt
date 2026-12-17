@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Frame VERSION 0.2.22 LANGUAGES CXX RC)
+project(Frame VERSION 0.2.23 LANGUAGES CXX RC)
 add_executable(Frame WIN32 src/main.cpp src/ui.rc)
 target_include_directories(Frame PRIVATE src)
 target_compile_features(Frame PRIVATE cxx_std_17)
