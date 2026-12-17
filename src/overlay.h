@@ -8,7 +8,8 @@ bool busy;
 bool tipReady;
 HWND sizeWidth,sizeHeight;
 const UINT_PTR tipTimer=1;
-HDC buffer,dimmed;
+HDC buffer,dimmed,originalFrame;
+HRGN paintRegion;
 HBITMAP shade,previousShade;
 HBITMAP surface,old;
 HFONT font,icons;
@@ -114,18 +115,21 @@ void chooseStyle(int id){
         if(value) drawing::width=value;
     }
 }
-void drawScene(){
+void drawScene(HRGN dirty=nullptr){
     BITMAPINFO info{};
     info.bmiHeader=frame.header(frame.w,frame.h);
     RECT full=canvasBounds();
     BitBlt(buffer,0,0,frame.w,frame.h,dimmed,0,0,SRCCOPY);
     if(selected()){
-        IntersectClipRect(buffer,sel.left,sel.top,sel.right,sel.bottom);
-        StretchDIBits(buffer,0,0,frame.w,frame.h,0,0,frame.w,frame.h,
-                      frame.data,&info,DIB_RGB_COLORS,SRCCOPY);
-        SelectClipRgn(buffer,nullptr);
+        if(!originalFrame||!BitBlt(buffer,sel.left,sel.top,sel.right-sel.left,sel.bottom-sel.top,
+                                   originalFrame,sel.left,sel.top,SRCCOPY)){
+            IntersectClipRect(buffer,sel.left,sel.top,sel.right,sel.bottom);
+            StretchDIBits(buffer,0,0,frame.w,frame.h,0,0,frame.w,frame.h,
+                          frame.data,&info,DIB_RGB_COLORS,SRCCOPY);
+            SelectClipRgn(buffer,dirty);
+        }
     }
-    drawing::render(buffer,full);
+    drawing::render(buffer,full,dirty);
     auto blue=RGB(0,120,215);
     if(selected()){
         RECT border=sel;
@@ -151,8 +155,8 @@ void drawScene(){
         label(full,tr(L"Drag to select an area    •    Esc to cancel",L"Выделите область мышью    •    Esc для отмены"),RGB(255,255,255));
     }
 }
-void draw(HDC dc){
-    drawScene();
+void draw(HDC dc,HRGN dirty=nullptr){
+    drawScene(dirty);
     if(draggingTextField) drawTextDragPreview();
     BitBlt(dc,0,0,frame.w,frame.h,buffer,0,0,SRCCOPY);
     if(textField&&!draggingTextField) drawTextOutline(dc);
@@ -201,13 +205,45 @@ void update(POINT p){
     sel={min(r.left,r.right),min(r.top,r.bottom),max(r.left,r.right),max(r.top,r.bottom)};
     layout();
 }
+// The shared interior is unchanged. Include handles and both panel positions.
+void invalidateSelection(RECT area,RECT shared,RECT toolbar,RECT badge){
+    if(IsRectEmpty(&area)) return;
+    InflateRect(&area,px(4),px(4));
+    if(IsRectEmpty(&shared)) InvalidateRect(wnd,&area,FALSE);
+    else {
+        RECT strips[]={{area.left,area.top,area.right,shared.top},
+                       {area.left,shared.bottom,area.right,area.bottom},
+                       {area.left,shared.top,shared.left,shared.bottom},
+                       {shared.right,shared.top,area.right,shared.bottom}};
+        for(auto& r:strips) InvalidateRect(wnd,&r,FALSE);
+    }
+    InvalidateRect(wnd,&toolbar,FALSE);
+    if(cfg.dimensions) InvalidateRect(wnd,&badge,FALSE);
+}
+
+void dragSelection(POINT p){
+    RECT before=sel,oldBar=bar,oldBadge=sizeBadge();
+    update(p);
+    if(EqualRect(&before,&sel)) return;
+    if(!EqualRect(&initial,&sel)) panelFade.to(PanelFade::dragOpacity);
+    RECT shared{};
+    if(IntersectRect(&shared,&before,&sel)) InflateRect(&shared,-px(4),-px(4));
+    invalidateSelection(before,shared,oldBar,oldBadge);
+    invalidateSelection(sel,shared,bar,sizeBadge());
+}
+
 LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
     POINT p={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
     switch(msg){
     case WM_PAINT:{
+        // Preserve the disjoint strips accumulated by Windows between mouse events.
+        HRGN dirty=nullptr;
+        if(buffer&&paintRegion&&GetUpdateRgn(h,paintRegion,FALSE)>NULLREGION&&
+           SelectClipRgn(buffer,paintRegion)!=ERROR) dirty=paintRegion;
         PAINTSTRUCT ps;
         HDC dc=BeginPaint(h,&ps);
-        if(buffer) draw(dc);
+        if(buffer) draw(dc,dirty);
+        if(dirty) SelectClipRgn(buffer,nullptr);
         EndPaint(h,&ps);
         return 0;
     }
@@ -326,8 +362,8 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
         SetCursor(LoadCursor(nullptr,b>=0?IDC_HAND:mode==Move?IDC_SIZEALL:mode==Fresh?IDC_CROSS:
             mode<=2?IDC_SIZEWE:mode==4||mode==8?IDC_SIZENS:mode==5||mode==10?IDC_SIZENWSE:IDC_SIZENESW));
         if(drag){
-            update(p);
-            if(!EqualRect(&initial,&sel)) panelFade.to(PanelFade::dragOpacity);
+            dragSelection(p);
+            return 0;
         }
         if(!drag&&hover==b) return 0;
         KillTimer(h,tipTimer);tipReady=false;hover=b;
@@ -442,6 +478,8 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
     case WM_DESTROY:
         panelFade.snap(255);
         releasePanelScratch();
+        if(originalFrame){DeleteDC(originalFrame);originalFrame=nullptr;}
+        if(paintRegion){DeleteObject(paintRegion);paintRegion=nullptr;}
         closeSizeFields(false);
         closeText(false);
         shapesOpen=false;
@@ -468,6 +506,13 @@ bool show(bool visible=true){
     dpi=GetDpiForWindow(wnd);
     SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&panelFade.enabled,0);
     HDC dc=GetDC(wnd);
+    paintRegion=CreateRectRgn(0,0,0,0);
+    if(frame.desktopBitmap){
+        originalFrame=CreateCompatibleDC(dc);
+        if(originalFrame&&!SelectObject(originalFrame,frame.desktopBitmap)){
+            DeleteDC(originalFrame);originalFrame=nullptr;
+        }
+    }
     buffer=CreateCompatibleDC(dc);
     surface=CreateCompatibleBitmap(dc,frame.w,frame.h);
     dimmed=CreateCompatibleDC(dc);

@@ -5,7 +5,7 @@
 static constexpr UINT updateResultMessage=WM_APP+4;
 static ULONGLONG latestFrameVersion,lastUpdateCheck;
 static bool updateCheckStarted;
-static constexpr wchar_t releasesUrl[]=L"https://github.com/t0deus/Frame-screenshot/releases/latest";
+static constexpr wchar_t releasesUrl[]=L"https://github.com/t0deus/Frame/releases/latest";
 
 static ULONGLONG parseReleaseVersion(const wchar_t* tag){
     if(*tag==L'v') ++tag;
@@ -50,7 +50,7 @@ static DWORD WINAPI checkFrameRelease(void* recipient){
         WinHttpSetTimeouts(session,3000,3000,3000,4000);
         HINTERNET connection=WinHttpConnect(session,L"github.com",INTERNET_DEFAULT_HTTPS_PORT,0);
         if(connection){
-            HINTERNET request=WinHttpOpenRequest(connection,L"GET",L"/t0deus/Frame-screenshot/releases/latest",
+            HINTERNET request=WinHttpOpenRequest(connection,L"GET",L"/t0deus/Frame/releases/latest",
                                                  nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,
                                                  WINHTTP_FLAG_SECURE);
             if(request){
@@ -62,7 +62,7 @@ static DWORD WINAPI checkFrameRelease(void* recipient){
                    WinHttpReceiveResponse(request,nullptr)&&
                    WinHttpQueryHeaders(request,WINHTTP_QUERY_LOCATION,WINHTTP_HEADER_NAME_BY_INDEX,
                                        location,&size,WINHTTP_NO_HEADER_INDEX)){
-                    constexpr wchar_t prefix[]=L"https://github.com/t0deus/Frame-screenshot/releases/tag/";
+                    constexpr wchar_t prefix[]=L"https://github.com/t0deus/Frame/releases/tag/";
                     if(wcsncmp(location,prefix,_countof(prefix)-1)==0)
                         version=parseReleaseVersion(location+_countof(prefix)-1);
                 }

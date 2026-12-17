@@ -23,9 +23,16 @@ struct Frame {
         desktopBitmap=nullptr;
         data=nullptr;
     }
-    bool init(int width,int height){
+    bool init(int width,int height,bool bitmap=false){
         clear();
         w=width; h=height;
+        if(bitmap){
+            BITMAPINFO info{};
+            info.bmiHeader=header(w,h);
+            void* pixels=nullptr;
+            desktopBitmap=CreateDIBSection(nullptr,&info,DIB_RGB_COLORS,&pixels,nullptr,0);
+            if(desktopBitmap){data=static_cast<DWORD*>(pixels);return true;}
+        }
         data=(DWORD*)VirtualAlloc(nullptr,size_t(w)*h*4,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE);
         return data!=nullptr;
     }
@@ -128,7 +135,7 @@ static HRESULT readDisplay(ID3D11Device* dev,IDXGIOutput* output,DXGI_OUTPUT_DES
     int w=screen.right-screen.left,h=screen.bottom-screen.top;
     bool swap=desc.Rotation==DXGI_MODE_ROTATION_ROTATE90 || desc.Rotation==DXGI_MODE_ROTATION_ROTATE270;
     if(td.Width!=UINT(swap?h:w)||td.Height!=UINT(swap?w:h)) return E_FAIL;
-    if(!frame.init(w,h)) return E_OUTOFMEMORY;
+    if(!frame.init(w,h,true)) return E_OUTOFMEMORY;
     D3D11_MAPPED_SUBRESOURCE map{};
     CHECKHR(ctx->Map(stage.p,0,D3D11_MAP_READ,0,&map));
     for(int y=0;y<(int)td.Height;y++){

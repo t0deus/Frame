@@ -368,7 +368,7 @@ static bool drawStroke(Gdiplus::Graphics& g,const Object& o) {
     return true;
 }
 
-static bool renderGraphics(Gdiplus::Graphics& g,RECT selection,int originX,int originY) {
+static bool renderGraphics(Gdiplus::Graphics& g,RECT selection,int originX,int originY,HRGN dirty=nullptr) {
     using namespace Gdiplus;
     int w=selection.right-selection.left,h=selection.bottom-selection.top;
     if(w<=0 || h<=0) return false;
@@ -376,6 +376,7 @@ static bool renderGraphics(Gdiplus::Graphics& g,RECT selection,int originX,int o
        g.SetCompositingMode(CompositingModeSourceOver)!=Ok ||
        g.TranslateTransform((REAL)-originX,(REAL)-originY)!=Ok ||
        g.SetClip(RectF((REAL)selection.left,(REAL)selection.top,(REAL)w,(REAL)h),CombineModeReplace)!=Ok) return false;
+    if(dirty&&g.SetClip(dirty,CombineModeIntersect)!=Ok) return false;
     for(int i=0;i<historyPosition;i++) {
         if(objects[i].kind==MoveTextEntry) continue;
         if(textMoveNow && i==movingTextIndex){
@@ -388,10 +389,10 @@ static bool renderGraphics(Gdiplus::Graphics& g,RECT selection,int originX,int o
     return ok && g.GetLastStatus()==Ok;
 }
 
-inline void render(HDC dc,RECT selection) {
+inline void render(HDC dc,RECT selection,HRGN dirty=nullptr) {
     if(empty() || !dc || !startGdiplus()) return;
     Gdiplus::Graphics g(dc);
-    renderGraphics(g,selection,0,0);
+    renderGraphics(g,selection,0,0,dirty);
 }
 
 inline bool flatten(RECT selection,DWORD* dest,int stridePixels) {

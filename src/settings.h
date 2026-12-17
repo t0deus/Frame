@@ -4,7 +4,7 @@
 static HWND settings;
 static HICON settingsGitHubIcon,settingsPreviewIcon;
 static HICON settingsIcons[2];
-static constexpr wchar_t githubProjectUrl[]=L"https://github.com/t0deus/Frame-screenshot";
+static constexpr wchar_t githubProjectUrl[]=L"https://github.com/t0deus/Frame";
 
 static void setSettingsIcons(HWND dialogWindow){
     UINT dpi=GetDpiForWindow(dialogWindow);
