@@ -1,11 +1,15 @@
-param([switch]$Tests)
+param(
+    [switch]$Tests,
+    [string]$ZigPath = "$PSScriptRoot\.tools\ziglang\zig.exe",
+    [string]$CachePath = "$PSScriptRoot\.tools\cache"
+)
 $flags=@()
 $target="build/Frame.exe"
 if($Tests){$flags=@("-DTEST_BUILD");$target="build/check.exe"}
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
-$env:ZIG_GLOBAL_CACHE_DIR="$PSScriptRoot\.tools\cache"
-$zig=".\.tools\ziglang\zig.exe"
+$env:ZIG_GLOBAL_CACHE_DIR=$CachePath
+$zig=$ZigPath
 New-Item -ItemType Directory -Force build | Out-Null
 & $zig rc /fo build/ui.res src/ui.rc
 if ($LASTEXITCODE) {exit 1}
