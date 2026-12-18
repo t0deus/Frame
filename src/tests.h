@@ -154,7 +154,7 @@ static int tests(){
         SendMessage(h,WM_NOTIFY,10,(LPARAM)&changed);
         RECT prev{},next{};
         bool ordered=true;
-        int items[]={25,22,23,24,26,21};
+        int items[]={25,22,23,26,21};
         for(int id:items){
             if(!GetWindowRect(GetDlgItem(h,id),&next)||next.top<prev.bottom) ordered=false;
             prev=next;
@@ -295,8 +295,6 @@ static int tests(){
             int x=(a.left+a.right)/2,y=(a.top+a.bottom)/2;
             mouse(WM_LBUTTONDOWN,x,y);mouse(WM_LBUTTONUP,x,y);
         };
-        int dimensions=cfg.dimensions;
-        cfg.dimensions=1;
         BOOL animation=panelFade.enabled;
         panelFade.enabled=TRUE;
         mouse(WM_LBUTTONDOWN,200,200);
@@ -402,7 +400,6 @@ static int tests(){
               "Toolbar wraps on narrow high DPI displays");
         frame.w=800;
         dpi=savedDpi;
-        cfg.dimensions=dimensions;
         sel={40,60,760,360};layout();
         for(int j=0;j<frame.w*frame.h;j++) frame.data[j]=0xfffafafa;
         click(8);

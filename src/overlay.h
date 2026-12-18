@@ -13,6 +13,17 @@ HRGN paintRegion;
 HBITMAP shade,previousShade;
 HBITMAP surface,old;
 HFONT font,icons;
+HCURSOR editorCursor;
+
+HCURSOR selectionCrosshair(){
+    static HCURSOR cursor=nullptr;
+    if(!cursor) cursor=LoadCursorW(instance,MAKEINTRESOURCEW(102));
+    return cursor?cursor:LoadCursorW(nullptr,IDC_CROSS);
+}
+void setEditorCursor(LPCWSTR id){
+    editorCursor=id==IDC_CROSS?selectionCrosshair():LoadCursorW(nullptr,id);
+    SetCursor(editorCursor);
+}
 int px(int v){return MulDiv(v,dpi,96);}
 HFONT createIconFont(){
     return CreateFont(-px(14),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe MDL2 Assets");
@@ -67,7 +78,7 @@ bool textHandle(int index,RECT& handle){
         if(handle.left<canvas.left||handle.top<canvas.top||handle.right>canvas.right||handle.bottom>canvas.bottom)
             continue;
         if(IntersectRect(&overlap,&handle,&bar)) continue;
-        if(cfg.dimensions&&IntersectRect(&overlap,&handle,&badge)) continue;
+        if(IntersectRect(&overlap,&handle,&badge)) continue;
         return true;
     }
     return false;
@@ -94,7 +105,7 @@ void drawTextHandles(){
 }
 bool drawingMode(){return drawing::tool!=drawing::Select&&selected();}
 bool badgeVisible(){
-    return selected()&&cfg.dimensions&&(!drawingMode()||sizeBadge().bottom<=sel.top);
+    return selected()&&(!drawingMode()||sizeBadge().bottom<=sel.top);
 }
 bool shiftDown(){return (GetKeyState(VK_SHIFT)&0x8000)!=0;}
 void chooseStyle(int id){
@@ -218,7 +229,7 @@ void invalidateSelection(RECT area,RECT shared,RECT toolbar,RECT badge){
         for(auto& r:strips) InvalidateRect(wnd,&r,FALSE);
     }
     InvalidateRect(wnd,&toolbar,FALSE);
-    if(cfg.dimensions) InvalidateRect(wnd,&badge,FALSE);
+    InvalidateRect(wnd,&badge,FALSE);
 }
 
 void dragSelection(POINT p){
@@ -248,8 +259,11 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
         return 0;
     }
     case WM_SETCURSOR:
-        if(LOWORD(lp)==HTCLIENT) return TRUE;
-        break;
+        if((HWND)key==h&&LOWORD(lp)==HTCLIENT){
+            SetCursor(editorCursor?editorCursor:selectionCrosshair());
+            return TRUE;
+        }
+        return DefWindowProc(h,msg,key,lp);
     case WM_COMMAND:
         if(textField&&(HWND)lp==textField&&HIWORD(key)==EN_CHANGE){
             fitTextField();
@@ -288,7 +302,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
         if(palette::open){palette::choose(palette::hit(p));break;}
         if(textOutlineHit(p)){
             beginTextFieldDrag(p);
-            SetCursor(LoadCursor(nullptr,IDC_SIZEALL));
+            setEditorCursor(IDC_SIZEALL);
             return 0;
         }
         if(textField){
@@ -304,7 +318,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
         if(pressed<0){
             if(selected()&&PtInRect(&bar,p)) break;
             if(canMoveText(p)&&drawing::beginTextMove(p,textHandleAt(p))){
-                SetCursor(LoadCursor(nullptr,IDC_SIZEALL));
+                setEditorCursor(IDC_SIZEALL);
                 break;
             }
             if(drawingMode()){
@@ -325,30 +339,31 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
     }
     case WM_MOUSEMOVE:{
         if(draggingTextField||textOutlineHit(p)){
-            SetCursor(LoadCursor(nullptr,IDC_SIZEALL));
+            setEditorCursor(IDC_SIZEALL);
             if(draggingTextField) moveTextField(p);
             return 0;
         }
-        if(shapesOpen){SetCursor(LoadCursor(nullptr,PtInRect(&shapeMenu,p)?IDC_HAND:IDC_ARROW));break;}
+        if(shapesOpen){setEditorCursor(PtInRect(&shapeMenu,p)?IDC_HAND:IDC_ARROW);break;}
         if(palette::open){
             int id=palette::hit(p);
-            SetCursor(LoadCursor(nullptr,id<0?IDC_ARROW:IDC_HAND));
+            setEditorCursor(id<0?IDC_ARROW:IDC_HAND);
             if(id==palette::hot) return 0;
             palette::hot=id;
             break;
         }
         if(drawing::active()){
+            setEditorCursor(IDC_CROSS);
             drawing::move(p,shiftDown());
             break;
         }
         if(drawing::movingText()){
-            SetCursor(LoadCursor(nullptr,IDC_SIZEALL));
+            setEditorCursor(IDC_SIZEALL);
             drawing::moveText(p,canvasBounds());
             break;
         }
         RECT badge=sizeBadge();
         if(!drag&&badgeVisible()&&PtInRect(&badge,p)){
-            SetCursor(LoadCursor(nullptr,IDC_HAND));
+            setEditorCursor(IDC_HAND);
             if(hover<0) return 0;
             KillTimer(h,tipTimer);tipReady=false;hover=-1;
             break;
@@ -359,8 +374,8 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
             TRACKMOUSEEVENT track={sizeof(track),TME_LEAVE,h,0};
             TrackMouseEvent(&track);
         }
-        SetCursor(LoadCursor(nullptr,b>=0?IDC_HAND:mode==Move?IDC_SIZEALL:mode==Fresh?IDC_CROSS:
-            mode<=2?IDC_SIZEWE:mode==4||mode==8?IDC_SIZENS:mode==5||mode==10?IDC_SIZENWSE:IDC_SIZENESW));
+        setEditorCursor(b>=0?IDC_HAND:mode==Move?IDC_SIZEALL:mode==Fresh?IDC_CROSS:
+            mode<=2?IDC_SIZEWE:mode==4||mode==8?IDC_SIZENS:mode==5||mode==10?IDC_SIZENWSE:IDC_SIZENESW);
         if(drag){
             dragSelection(p);
             return 0;
@@ -500,6 +515,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
 bool show(bool visible=true){
     drawing::tool=drawing::Select;
     sel={}; drag=0; hover=pressed=-1;tipReady=false;
+    editorCursor=selectionCrosshair();
     wnd=CreateWindowEx(WS_EX_TOPMOST,L"UntitlenArea",title,WS_POPUP|WS_CLIPCHILDREN,
         screen.left,screen.top,frame.w,frame.h,nullptr,nullptr,instance,nullptr);
     if(!wnd) return false;
@@ -531,7 +547,7 @@ bool show(bool visible=true){
     SetBkMode(buffer,TRANSPARENT);
     if(!visible) return true;
     ShowWindow(wnd,SW_SHOW); SetForegroundWindow(wnd); SetFocus(wnd);
-    SetCursor(LoadCursor(nullptr,IDC_CROSS));
+    setEditorCursor(IDC_CROSS);
     UpdateWindow(wnd);
     return true;
 }

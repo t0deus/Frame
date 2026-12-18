@@ -29,7 +29,7 @@ static bool registered[2];
 static bool autostartAtOpen,autostartStateKnown;
 static wchar_t ini[MAX_PATH];
 struct Config {
-    int lang,notify,sound,format,quality,keys[2],enabled[2],dimensions,forceDxgi;
+    int lang,notify,sound,format,quality,keys[2],enabled[2],forceDxgi;
 };
 static Config cfg,draft;
 static LPCWSTR tr(LPCWSTR en,LPCWSTR ru){
@@ -40,11 +40,11 @@ static void error(HWND h,LPCWSTR message){
 }
 static bool configIO(Config& c,bool write){
     int* fields[]={&c.lang,&c.notify,&c.sound,&c.format,&c.quality,&c.keys[0],&c.keys[1],
-                   &c.enabled[0],&c.enabled[1],&c.dimensions,&c.forceDxgi};
+                   &c.enabled[0],&c.enabled[1],&c.forceDxgi};
     LPCWSTR names[]={L"Language",L"Notify",L"Sound",L"Format",L"Quality",L"Area",L"Full",
-                     L"AreaEnabled",L"FullEnabled",L"Dimensions",L"ForceDXGI"};
-    int defaults[]={0,1,0,0,92,VK_SNAPSHOT,VK_SNAPSHOT|(MOD_SHIFT<<8),1,1,1,0};
-    int limits[]={2,1,1,2,100,2047,2047,1,1,1,1};
+                     L"AreaEnabled",L"FullEnabled",L"ForceDXGI"};
+    int defaults[]={0,1,0,0,92,VK_SNAPSHOT,VK_SNAPSHOT|(MOD_SHIFT<<8),1,1,0};
+    int limits[]={2,1,1,2,100,2047,2047,1,1,1};
     if(write){
         wchar_t folder[MAX_PATH],temp[MAX_PATH];
         wcscpy_s(folder,ini);
@@ -171,7 +171,7 @@ static void showFrameUpdate(){
 }
 static void tabPage(){
     int idx=TabCtrl_GetCurSel(GetDlgItem(settings,10));
-    for(int i=20;i<=52;i++) if(GetDlgItem(settings,i))
+    for(int i=20;i<=54;i++) if(i!=53&&GetDlgItem(settings,i))
         ShowWindow(GetDlgItem(settings,i),i/10==idx+2?SW_SHOW:SW_HIDE);
     showFrameUpdate();
     if(idx==3) queueFrameReleaseCheck();
@@ -207,7 +207,20 @@ static bool recordKey(MSG m){
 }
 static void localize(){
     HWND h=settings;
-    SetWindowText(h,tr(L"Frame Settings",L"Настройки Frame"));
+    LPCWSTR caption=tr(L"Frame Settings",L"Настройки Frame");
+    ULONGLONG version=installedFrameVersion();
+    if(version){
+        wchar_t number[24],windowTitle[96],versionLabel[96];
+        swprintf(number,_countof(number),L"%u.%u.%u",
+            unsigned((version>>32)&65535),unsigned((version>>16)&65535),unsigned(version&65535));
+        swprintf(windowTitle,_countof(windowTitle),L"%ls %ls",caption,number);
+        swprintf(versionLabel,_countof(versionLabel),tr(L"Current version %ls",L"Текущая версия %ls"),number);
+        SetWindowTextW(h,windowTitle);
+        SetDlgItemTextW(h,54,versionLabel);
+    }else{
+        SetWindowTextW(h,caption);
+        SetDlgItemTextW(h,54,tr(L"Version unavailable",L"Версия неизвестна"));
+    }
     LPCWSTR tabs[]={tr(L"General",L"Основные"),tr(L"Hotkeys",L"Горячие клавиши"),tr(L"Formats",L"Форматы"),tr(L"Other",L"Другое")};
     HWND tab=GetDlgItem(h,10);
     int sel=TabCtrl_GetCurSel(tab);
@@ -222,7 +235,6 @@ static void localize(){
     SetDlgItemText(h,22,tr(L"Notify when a file is saved",L"Показывать уведомление о сохранении файла"));
     SetDlgItemText(h,23,tr(L"Play sound",L"Звук при копировании и сохранении"));
     SetDlgItemText(h,26,tr(L"Always use DXGI (for games)",L"Всегда использовать DXGI (для игр)"));
-    SetDlgItemText(h,24,tr(L"Show selection dimensions",L"Показывать размер выделенной области"));
     SetDlgItemText(h,30,tr(L"Select a screen area",L"Выделить область экрана"));
     SetDlgItemText(h,32,tr(L"Copy the entire screen",L"Скопировать весь экран"));
     SetDlgItemText(h,34,tr(L"Use Ctrl, Alt or Shift with letters and digits. F1–F24 and PrintScreen work alone. Esc cancels.",
@@ -255,7 +267,6 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
         for(auto name:formats) SendDlgItemMessage(h,41,CB_ADDSTRING,0,(LPARAM)name);
         SendDlgItemMessage(h,41,CB_SETCURSEL,cfg.format,0);
         CheckDlgButton(h,22,cfg.notify); CheckDlgButton(h,23,cfg.sound);
-        CheckDlgButton(h,24,cfg.dimensions);
         CheckDlgButton(h,26,cfg.forceDxgi);
         for(int i=0;i<2;i++){
             CheckDlgButton(h,30+2*i,cfg.enabled[i]);
@@ -318,7 +329,6 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
     draft.format=SendDlgItemMessage(h,41,CB_GETCURSEL,0,0);
     draft.notify=IsDlgButtonChecked(h,22);draft.sound=IsDlgButtonChecked(h,23);
     draft.forceDxgi=IsDlgButtonChecked(h,26);
-    draft.dimensions=IsDlgButtonChecked(h,24);
     draft.enabled[0]=IsDlgButtonChecked(h,30);draft.enabled[1]=IsDlgButtonChecked(h,32);
     bool autostartNow=IsDlgButtonChecked(h,25)!=0;
     draft.quality=GetDlgItemInt(h,43,nullptr,FALSE);
