@@ -1,6 +1,6 @@
 #pragma once
 namespace overlay {
-HWND wnd;
+HWND wnd,returnWindow;
 RECT sel,initial,bar,actions[14];
 POINT anchor;
 int drag,hover=-1,pressed=-1,dpi;
@@ -182,9 +182,17 @@ void finishTextFieldDrag(bool restoreFocus){
     if(restoreFocus) SetFocus(textField);
     InvalidateRect(wnd,nullptr,FALSE);
 }
+void closeEditor(){
+    HWND game=returnWindow;
+    if(game && GetForegroundWindow()==wnd && IsIconic(game)){
+        ShowWindowAsync(game,SW_RESTORE);
+        SetForegroundWindow(game);
+    }
+    DestroyWindow(wnd);
+}
 void action(int id){
     if(busy||drag||drawing::active()||drawing::movingText()) return;
-    if(id==2){DestroyWindow(wnd);return;}
+    if(id==2){closeEditor();return;}
     if(!selected()) return;
     if(id>=3){
         if(id==3) drawing::tool=drawing::TextTool;
@@ -198,7 +206,7 @@ void action(int id){
     busy=true;
     int result=id?saveAs(wnd,sel):(copy(wnd,sel)?1:-1);
     if(result>0){
-        DestroyWindow(wnd);
+        closeEditor();
         done(id==1);
     }else if(result<0) error(wnd,id?tr(L"Cannot save. Check the folder and extension (PNG, JPG, BMP).",L"Ошибка записи. Проверьте папку и расширение (PNG, JPG, BMP)."):clipError());
     busy=false;
@@ -456,7 +464,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
         }
         if(key==VK_ESCAPE){
             if(drawing::tool!=drawing::Select){drawing::tool=drawing::Select;break;}
-            DestroyWindow(h);return 0;
+            closeEditor();return 0;
         }
         if(drag) return 0;
         if(selected()&&!busy&&!textField&&drawing::tool==drawing::Select&&
@@ -490,6 +498,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
         }
         return 0;
     }
+    case WM_CLOSE: closeEditor();return 0;
     case WM_DESTROY:
         panelFade.snap(255);
         releasePanelScratch();
@@ -506,13 +515,14 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
         SelectObject(buffer,old);
         DeleteDC(buffer); buffer=nullptr;
         DeleteObject(surface); DeleteObject(font); DeleteObject(icons);
+        returnWindow=nullptr;
         wnd=nullptr; frame.clear(); return 0;
     default:return DefWindowProc(h,msg,key,lp);
     }
     if(wnd) InvalidateRect(h,nullptr,FALSE);
     return 0;
 }
-bool show(bool visible=true){
+bool show(bool visible=true,HWND fullscreen=nullptr){
     drawing::tool=drawing::Select;
     sel={}; drag=0; hover=pressed=-1;tipReady=false;
     editorCursor=selectionCrosshair();
@@ -546,7 +556,12 @@ bool show(bool visible=true){
     SelectObject(buffer,font);
     SetBkMode(buffer,TRANSPARENT);
     if(!visible) return true;
-    ShowWindow(wnd,SW_SHOW); SetForegroundWindow(wnd); SetFocus(wnd);
+    if(fullscreen && GetForegroundWindow()==fullscreen && !IsIconic(fullscreen)) returnWindow=fullscreen;
+    if(!SetWindowPos(wnd,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_SHOWWINDOW)){
+        DestroyWindow(wnd);
+        return false;
+    }
+    SetForegroundWindow(wnd); SetFocus(wnd);
     setEditorCursor(IDC_CROSS);
     UpdateWindow(wnd);
     return true;

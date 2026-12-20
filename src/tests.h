@@ -206,6 +206,18 @@ static int tests(){
     screen={0,0,800,600};
     check(show(false),"Overlay window");
     if(wnd){
+        HMONITOR target=MonitorFromWindow(wnd,MONITOR_DEFAULTTONEAREST);
+        MONITORINFO mi{sizeof(mi)};
+        RECT original{};
+        GetWindowRect(wnd,&original);
+        GetMonitorInfo(target,&mi);
+        RECT r=mi.rcMonitor;
+        SetWindowPos(wnd,nullptr,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_NOACTIVATE|SWP_NOZORDER);
+        check(fullscreenOn(wnd,target),"Fullscreen capture uses monitor bounds");
+        SetWindowPos(wnd,nullptr,original.left,original.top,original.right-original.left,original.bottom-original.top,SWP_NOACTIVATE|SWP_NOZORDER);
+        check(!fullscreenOn(nullptr,target),"No foreground window");
+    }
+    if(wnd){
         sel={100,100,500,400}; layout();
         HDC dc=GetDC(wnd);
         draw(dc);

@@ -34,10 +34,11 @@ static void done(bool file){
 static void shoot(bool full){
     if(overlay::busy) return;
     if(overlay::wnd){
-        if(!full) DestroyWindow(overlay::wnd);
+        if(!full) overlay::closeEditor();
         return;
     }
-    HRESULT hr=capture(cfg.forceDxgi!=0);
+    HWND fullscreen=nullptr;
+    HRESULT hr=capture(cfg.forceDxgi!=0,&fullscreen);
     if(FAILED(hr)){
         wchar_t msg[180];
         swprintf(msg,180,tr(L"DXGI capture failed (0x%08X). Try again in windowed mode.",
@@ -48,7 +49,7 @@ static void shoot(bool full){
         bool ok=copy(host,{0,0,frame.w,frame.h});
         frame.clear();
         if(ok) done(false);else error(host,clipError());
-    }else if(!overlay::show()){
+    }else if(!overlay::show(true,fullscreen)){
         frame.clear();error(host,tr(L"Cannot display selection.",L"Не удалось показать область."));
     }
 }

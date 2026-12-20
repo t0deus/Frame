@@ -210,11 +210,26 @@ static bool captureDesktop(HMONITOR monitor){
     return false;
 }
 
-static HRESULT capture(bool forceDxgi=true){
+static bool fullscreenOn(HWND window,HMONITOR monitor){
+    MONITORINFO mi{sizeof(mi)};
+    RECT client{};
+    POINT origin{};
+    if(!window || window==GetShellWindow() || window==GetDesktopWindow() ||
+       IsIconic(window) || !GetMonitorInfo(monitor,&mi) ||
+       !GetClientRect(window,&client) || !ClientToScreen(window,&origin)) return false;
+    OffsetRect(&client,origin.x,origin.y);
+    return EqualRect(&client,&mi.rcMonitor);
+}
+
+static HRESULT capture(bool forceDxgi=true,HWND* fullscreen=nullptr){
     POINT pt{};
     GetCursorPos(&pt);
     HMONITOR monitor=MonitorFromPoint(pt,MONITOR_DEFAULTTONEAREST);
-    if(!forceDxgi&&captureDesktop(monitor)) return S_OK;
+    HWND active=GetForegroundWindow();
+    bool exclusiveCandidate=fullscreenOn(active,monitor);
+    if(fullscreen) *fullscreen=exclusiveCandidate?active:nullptr;
+    // GDI can return a valid but stale desktop image behind a fullscreen game.
+    if(!forceDxgi&&!exclusiveCandidate&&captureDesktop(monitor)) return S_OK;
     HRESULT hr=captureMonitor(monitor);
     if(hr==DXGI_ERROR_DEVICE_REMOVED||hr==DXGI_ERROR_DEVICE_RESET||
        hr==DXGI_ERROR_DEVICE_HUNG||hr==DXGI_ERROR_DRIVER_INTERNAL_ERROR||
