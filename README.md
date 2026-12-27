@@ -17,18 +17,8 @@ Frame - программа для снимков экрана и разметк�
 > [!WARNING]
 > **Цифровая подпись.** У `Frame.exe` нет цифровой подписи. Windows SmartScreen может показать предупреждение при запуске. Скачивайте программу только из [Releases](https://github.com/t0deus/Frame/releases).
 
-<table>
-<tr>
-  <td align="center" width="50%">
-    <img src="assets/frame-drawing.gif" alt="Выделение области в Paint.NET, обводка текста и две стрелки" width="550">
-    <blockquote><sub>Использование Frame — выделение области, кисть и стрелки.</sub></blockquote>
-  </td>
-  <td align="center" width="50%">
-    <img src="assets/frame-censor.gif" alt="Кисть цензурирования размывает текст и цветные линии в Paint.NET" width="550">
-    <blockquote><sub>Цензурирование — размытие текста и линий кистью.</sub></blockquote>
-  </td>
-</tr>
-</table>
+<img src="assets/frame-drawing.gif" alt="Выделение области в Paint.NET, обводка текста и две стрелки" width="360">
+<blockquote><sub>Использование Frame — выделение области, кисть и стрелки.</sub></blockquote>
 
 ## Что умеет
 
@@ -38,6 +28,9 @@ Frame - программа для снимков экрана и разметк�
 - Размывать участки снимка кистью «Цензурирование».
 - Работать в системном трее. Горячие клавиши и язык интерфейса можно менять в настройках.
 - При открытии вкладки «Другое» Frame проверяет обновления на GitHub.
+
+<img src="assets/frame-censor.gif" alt="Кисть цензурирования размывает текст и цветные линии в Paint.NET" width="360">
+<blockquote><sub>Цензурирование — размытие текста и линий кистью.</sub></blockquote>
 
 ## Горячие клавиши по умолчанию
 

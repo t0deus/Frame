@@ -17,18 +17,8 @@ Run `Frame.exe` from a folder you can write to. Frame stores settings in `settin
 > [!WARNING]
 > **Digital signature.** `Frame.exe` is not digitally signed, so Windows SmartScreen may show a warning when you run it. Download Frame only from this repository’s [Releases](https://github.com/t0deus/Frame/releases).
 
-<table>
-<tr>
-  <td align="center" width="50%">
-    <img src="assets/frame-drawing.gif" alt="Selecting an area in Paint.NET, circling text and drawing two arrows" width="550">
-    <blockquote><sub>Using Frame — select an area, draw and add arrows.</sub></blockquote>
-  </td>
-  <td align="center" width="50%">
-    <img src="assets/frame-censor.gif" alt="The mosaic brush blurs text and colored lines in Paint.NET" width="550">
-    <blockquote><sub>Using the mosaic brush — blur text and lines.</sub></blockquote>
-  </td>
-</tr>
-</table>
+<img src="assets/frame-drawing.gif" alt="Selecting an area in Paint.NET, circling text and drawing two arrows" width="360">
+<blockquote><sub>Using Frame — select an area, draw and add arrows.</sub></blockquote>
 
 ## Features
 
@@ -38,6 +28,9 @@ Run `Frame.exe` from a folder you can write to. Frame stores settings in `settin
 - Blur parts of a screenshot with the Censor tool.
 - Keep Frame in the system tray. Change shortcuts and interface language in Settings.
 - Frame checks GitHub for updates when you open the Other tab.
+
+<img src="assets/frame-censor.gif" alt="The mosaic brush blurs text and colored lines in Paint.NET" width="360">
+<blockquote><sub>Using the mosaic brush — blur text and lines.</sub></blockquote>
 
 ## Default shortcuts
 
