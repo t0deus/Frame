@@ -32,9 +32,8 @@ struct Config {
     int lang,notify,sound,format,quality,keys[2],enabled[2],forceDxgi;
 };
 static Config cfg,draft;
-static LPCWSTR tr(LPCWSTR en,LPCWSTR ru){
-    return (cfg.lang==1||(!cfg.lang&&PRIMARYLANGID(GetUserDefaultUILanguage())==LANG_RUSSIAN))?ru:en;
-}
+static bool russianUI(){return cfg.lang==1||(!cfg.lang&&PRIMARYLANGID(GetUserDefaultUILanguage())==LANG_RUSSIAN);}
+static LPCWSTR tr(LPCWSTR en,LPCWSTR ru){return russianUI()?ru:en;}
 static void error(HWND h,LPCWSTR message){
     MessageBox(h,message,title,MB_ICONWARNING|MB_TOPMOST);
 }
@@ -158,8 +157,28 @@ static void keyLabels(){
         SetDlgItemText(settings,31+i*2,listening==i?tr(L"Press keys…",L"Нажмите клавиши…"):text);
     }
 }
+static bool editorActive();
+static bool checkSucceeded;
 static void showFrameUpdate(){
     if(!settings) return;
+    HWND tabs=GetDlgItem(settings,10);
+    LPCWSTR caption=latestFrameVersion?tr(L"Other  ● Update",L"Другое  ● Обновление"):tr(L"Other",L"Другое");
+    wchar_t current[64]{};
+    TCITEM tab{};
+    tab.mask=TCIF_TEXT; tab.pszText=current; tab.cchTextMax=_countof(current);
+    if(!TabCtrl_GetItem(tabs,3,&tab)||wcscmp(current,caption)){
+        tab.pszText=const_cast<LPWSTR>(caption);
+        TabCtrl_SetItem(tabs,3,&tab);
+    }
+    EnableWindow(GetDlgItem(settings,55),!checking&&!updater);
+    SetDlgItemTextW(settings,55,updater?tr(L"Updating…",L"Обновление…"):
+        checking?tr(L"Checking…",L"Проверка…"):latestFrameVersion?tr(L"Update",L"Обновить"):
+        tr(L"Check for updates",L"Проверить обновления"));
+    SetDlgItemTextW(settings,56,updater?tr(L"Downloading and verifying Frame…",L"Загрузка и проверка Frame…"):
+        checking?tr(L"Checking GitHub for updates…",L"Проверка обновлений на GitHub…"):
+        latestFrameVersion?tr(L"Updating will save settings and restart Frame.",L"При обновлении Frame сохранит настройки и перезапустится."):
+        checkSucceeded?tr(L"Frame is up to date.",L"Установлена последняя версия."):
+        tr(L"Could not check for updates.",L"Не удалось проверить обновления."));
     wchar_t label[96]{};
     if(latestFrameVersion)
         swprintf(label,_countof(label),tr(L"<a>New version %u.%u.%u</a>",L"<a>Новая версия %u.%u.%u</a>"),
@@ -171,10 +190,9 @@ static void showFrameUpdate(){
 }
 static void tabPage(){
     int idx=TabCtrl_GetCurSel(GetDlgItem(settings,10));
-    for(int i=20;i<=54;i++) if(i!=53&&GetDlgItem(settings,i))
+    for(int i=20;i<=56;i++) if(i!=53&&GetDlgItem(settings,i))
         ShowWindow(GetDlgItem(settings,i),i/10==idx+2?SW_SHOW:SW_HIDE);
     showFrameUpdate();
-    if(idx==3) queueFrameReleaseCheck();
     listening=-1; keyLabels();
 }
 static bool recordKey(MSG m){
@@ -258,6 +276,8 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
     }
     if(m==WM_INITDIALOG){
         settings=h; draft=cfg;
+        // The tab and its page controls are siblings. Keep the background behind every page.
+        SetWindowPos(GetDlgItem(h,10),HWND_BOTTOM,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
         setSettingsIcons(h);
         autostartStateKnown=autostartRead(HKEY_CURRENT_USER,autostartAtOpen);
         CheckDlgButton(h,25,autostartStateKnown&&autostartAtOpen);
@@ -275,6 +295,7 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
         SendDlgItemMessage(h,44,TBM_SETRANGE,TRUE,MAKELONG(1,100));
         SendDlgItemMessage(h,43,EM_SETLIMITTEXT,3,0);
         SetDlgItemInt(h,43,cfg.quality,FALSE);
+        queueFrameReleaseCheck();
         localize();
         return TRUE;
     }
@@ -294,7 +315,7 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
             return TRUE;
         }
     }
-    if(m==WM_CLOSE){DestroyWindow(h);return TRUE;}
+    if(m==WM_CLOSE){if(!updater) DestroyWindow(h);return TRUE;}
     if(m==WM_DESTROY){settings=nullptr;listening=-1;autostartStateKnown=false;return TRUE;}
     if(m==WM_NCDESTROY){
         if(settingsGitHubIcon) DestroyIcon(settingsGitHubIcon);
@@ -308,7 +329,16 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
         return FALSE;
     }
     if(m!=WM_COMMAND) return FALSE;
+    if(updater) return TRUE;
     int id=LOWORD(wp);
+    if(id==55){
+        if(checking||TabCtrl_GetCurSel(GetDlgItem(h,10))!=3) return TRUE;
+        if(!latestFrameVersion){queueFrameReleaseCheck(true);showFrameUpdate();return TRUE;}
+        if(editorActive()){
+            error(h,tr(L"Finish the screenshot first.",L"Сначала завершите работу со снимком."));
+            return TRUE;
+        }
+    }
     if(id==2){DestroyWindow(h);return TRUE;}
     if(id==43&&HIWORD(wp)==EN_CHANGE){
         int value=GetDlgItemInt(h,43,nullptr,FALSE);
@@ -324,7 +354,7 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
         if(HIWORD(wp)==EN_KILLFOCUS){listening=-1;keyLabels();}
         return TRUE;
     }
-    if(id!=1) return FALSE;
+    if(id!=1&&id!=55) return FALSE;
     draft.lang=SendDlgItemMessage(h,21,CB_GETCURSEL,0,0);
     draft.format=SendDlgItemMessage(h,41,CB_GETCURSEL,0,0);
     draft.notify=IsDlgButtonChecked(h,22);draft.sound=IsDlgButtonChecked(h,23);
@@ -383,6 +413,15 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
     if(migrationKey) RegCloseKey(migrationKey);
     if(cfg.forceDxgi&&!draft.forceDxgi) devices.reset();
     cfg=draft;
+    if(id==55){
+        if(editorActive()||!startUpdate(latestFrameVersion,russianUI())){
+            error(h,tr(L"Could not start the update.",L"Не удалось запустить обновление."));
+            return TRUE;
+        }
+        showFrameUpdate();
+        EnableWindow(h,FALSE);
+        return TRUE;
+    }
     DestroyWindow(h);
     return TRUE;
 }

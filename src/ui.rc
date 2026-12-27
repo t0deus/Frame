@@ -6,8 +6,8 @@
 102 CURSOR "crosshair.cur"
 
 1 VERSIONINFO
- FILEVERSION 0,2,26,0
- PRODUCTVERSION 0,2,26,0
+ FILEVERSION 0,2,27,0
+ PRODUCTVERSION 0,2,27,0
  FILEOS VOS_NT_WINDOWS32
  FILETYPE VFT_APP
 BEGIN
@@ -16,11 +16,11 @@ BEGIN
   BLOCK "040904B0"
   BEGIN
    VALUE "FileDescription", "Frame"
-   VALUE "FileVersion", "0.2.26"
+   VALUE "FileVersion", "0.2.27"
    VALUE "InternalName", "Frame"
    VALUE "OriginalFilename", "Frame.exe"
    VALUE "ProductName", "Frame"
-   VALUE "ProductVersion", "0.2.26"
+   VALUE "ProductVersion", "0.2.27"
   END
  END
  BLOCK "VarFileInfo"
@@ -54,6 +54,8 @@ BEGIN
  CONTROL "",51,"Static",SS_ICON | SS_CENTERIMAGE,16,27,12,12
  CONTROL "<a>GitHub</a>",50,"SysLink",WS_TABSTOP,31,28,30,12
  CONTROL "",53,"SysLink",WS_TABSTOP,65,28,113,12
+ PUSHBUTTON "",55,16,46,142,17
+ LTEXT "",56,16,68,162,34
  CONTROL "",52,"Static",SS_ICON | SS_CENTERIMAGE,187,23,104,98
  LTEXT "",54,16,118,155,10
  DEFPUSHBUTTON "OK",1,200,137,49,15

@@ -5,6 +5,9 @@
 static constexpr UINT updateResultMessage=WM_APP+4;
 static ULONGLONG latestFrameVersion,lastUpdateCheck;
 static bool updateCheckStarted;
+static bool checking;
+static HANDLE updater,updateReady;
+static constexpr UINT_PTR updateTimer=73;
 static constexpr wchar_t releasesUrl[]=L"https://github.com/t0deus/Frame/releases/latest";
 
 static ULONGLONG parseReleaseVersion(const wchar_t* tag){
@@ -73,17 +76,87 @@ static DWORD WINAPI checkFrameRelease(void* recipient){
         WinHttpCloseHandle(session);
     }
     ULONGLONG installed=installedFrameVersion();
-    PostMessageW(static_cast<HWND>(recipient),updateResultMessage,(WPARAM)(installed&&version>installed?version:0),0);
+    PostMessageW(static_cast<HWND>(recipient),updateResultMessage,(WPARAM)(installed&&version>installed?version:0),installed&&version);
     return 0;
 }
 
-static void queueFrameReleaseCheck(){
+static void queueFrameReleaseCheck(bool force=false){
     ULONGLONG now=GetTickCount64();
-    if(updateCheckStarted&&now-lastUpdateCheck<5*60*1000) return;
+    if(checking||updater||(!force&&updateCheckStarted&&now-lastUpdateCheck<5*60*1000)) return;
     HANDLE thread=CreateThread(nullptr,0,checkFrameRelease,host,0,nullptr);
     if(thread){
         CloseHandle(thread);
         lastUpdateCheck=now;
         updateCheckStarted=true;
+        checking=true;
     }
+}
+
+// Pass only numbers to PowerShell. The executable path comes from the running process.
+static bool startUpdate(ULONGLONG version,bool russian){
+    auto installed=installedFrameVersion();
+    if(updater||!installed||version<=installed) return false;
+    wchar_t system[MAX_PATH],shell[MAX_PATH],eventName[80],command[6000];
+    UINT len=GetSystemDirectoryW(system,MAX_PATH);
+    if(!len||len>MAX_PATH-55) return false;
+    swprintf(shell,MAX_PATH,L"%ls\\WindowsPowerShell\\v1.0\\powershell.exe",system);
+    DWORD pid=GetCurrentProcessId();
+    swprintf(eventName,80,L"Local\\FrameReady-%lu",pid);
+    updateReady=CreateEventW(nullptr,TRUE,FALSE,eventName);
+    if(!updateReady) return false;
+    if(GetLastError()==ERROR_ALREADY_EXISTS){CloseHandle(updateReady);updateReady=nullptr;return false;}
+    int n=swprintf(command,_countof(command),
+        L"powershell.exe -NoLogo -NoProfile -NonInteractive -Command $id=%lu;$version='%u.%u.%u';$ru=%d;"
+        LR"PS(
+$ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
+$proc=Get-Process -Id $id
+$exe=$proc.Path
+$ready=[Threading.EventWaitHandle]::OpenExisting('Local\FrameReady-'+$id)
+$tmp=$exe+'.'+[guid]::NewGuid().ToString('N')+'.exe'
+$bak=$tmp+'.bak'
+$swapped=$false
+try {
+  [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
+  $release=Invoke-RestMethod 'https://api.github.com/repos/t0deus/Frame/releases/latest' -TimeoutSec 15 -UseBasicParsing
+  $asset=@($release.assets | Where-Object { $_.name -ceq 'Frame.exe' })
+  if($release.tag_name -cne ('v'+$version) -or $asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:[0-9a-f]{64}$' -or $asset[0].size -gt 16777216){throw 'release'}
+  $url='https://github.com/t0deus/Frame/releases/download/v'+$version+'/Frame.exe'
+  Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 45 -OutFile $tmp
+  $sha=[Security.Cryptography.SHA256]::Create()
+  try {
+    $hash='sha256:'+[BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($tmp))).Replace('-','')
+  } finally {$sha.Dispose()}
+  if($hash -ne $asset[0].digest -or [Diagnostics.FileVersionInfo]::GetVersionInfo($tmp).FileVersion -ne $version){throw 'verification'}
+  [void]$ready.Set()
+  if(!$proc.WaitForExit(15000)){throw 'busy'}
+  try {
+    [IO.File]::Replace($tmp,$exe,$bak)
+    $swapped=$true
+    $new=[Diagnostics.Process]::Start($exe,'--startup')
+    if($new.WaitForExit(1800) -and $new.ExitCode -ne 0){throw 'launch'}
+  } catch {
+    if($swapped){[IO.File]::Replace($bak,$exe,$tmp)}
+    [void][Diagnostics.Process]::Start($exe,'--startup')
+    Add-Type -AssemblyName System.Windows.Forms
+    $msg=if($ru){'Не удалось установить обновление. Запущена предыдущая версия.'}else{'Update failed. The previous version was restarted.'}
+    [void][Windows.Forms.MessageBox]::Show($msg,'Frame')
+    exit 1
+  }
+  [IO.File]::Delete($bak)
+} finally {
+  [IO.File]::Delete($tmp)
+}
+)PS",pid,unsigned(version>>32),unsigned((version>>16)&65535),unsigned(version&65535),int(russian));
+    STARTUPINFOW si{sizeof(si)};
+    PROCESS_INFORMATION pi{};
+    if(n>0&&SetTimer(host,updateTimer,150,nullptr)&&
+       CreateProcessW(shell,command,nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,system,&si,&pi)){
+        CloseHandle(pi.hThread);
+        updater=pi.hProcess;
+        return true;
+    }
+    KillTimer(host,updateTimer);
+    CloseHandle(updateReady);updateReady=nullptr;
+    return false;
 }

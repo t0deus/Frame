@@ -547,10 +547,10 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
             int &i=palette::hot;
             if(key==VK_ESCAPE) palette::choose(-1);
             else if(key==VK_RETURN&&i>=0) palette::choose(i);
-            else if(key==VK_LEFT) i=i<=0?18:i-1;
-            else if(key==VK_RIGHT) i=(i+1)%19;
-            else if(key==VK_DOWN) i=i<0?0:min(18,i+6);
-            else if(key==VK_UP) i=max(0,i-6);
+            else if(key==VK_LEFT) i=i<=0?palette::other:i-1;
+            else if(key==VK_RIGHT) i=(i+1)%(palette::other+1);
+            else if(key==VK_DOWN) i=i<0?0:min(palette::other,i+palette::columns);
+            else if(key==VK_UP) i=max(0,i-palette::columns);
             break;
         }
         if(drawing::active()&&key!=VK_ESCAPE) break;

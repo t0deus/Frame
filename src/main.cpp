@@ -31,8 +31,10 @@ static void done(bool file){
 }
 #include "overlay.h"
 
+static bool editorActive(){return overlay::wnd||overlay::busy;}
+
 static void shoot(bool full){
-    if(overlay::busy) return;
+    if(overlay::busy||updater) return;
     if(overlay::wnd){
         if(!full) overlay::closeEditor();
         return;
@@ -100,8 +102,33 @@ static LRESULT CALLBACK dispatch(HWND h,UINT m,WPARAM wp,LPARAM lp){
         if(m==WM_HOTKEY||m==WM_APP+2) return 0;
     }
     if(m==taskbar&&taskbar){addIcon();return 0;}
+    if(updater){
+        if(m==WM_TIMER&&wp==updateTimer){
+            bool ready=WaitForSingleObject(updateReady,0)==WAIT_OBJECT_0;
+            if(!ready&&WaitForSingleObject(updater,0)==WAIT_TIMEOUT) return 0;
+            KillTimer(h,updateTimer);
+            CloseHandle(updater);CloseHandle(updateReady);
+            updater=updateReady=nullptr;
+            if(ready){
+                if(settings) DestroyWindow(settings);
+                DestroyWindow(h);
+            }else{
+                EnableWindow(settings,TRUE);
+                updateCheckStarted=false;
+                latestFrameVersion=0;
+                checkSucceeded=false;
+                showFrameUpdate();
+                error(settings,tr(L"Update failed. Check your connection and folder permissions. Frame was not replaced.",
+                                  L"Обновление не удалось. Проверьте подключение и права на папку. Frame не заменён."));
+            }
+            return 0;
+        }
+        if(m==WM_APP+1||m==WM_APP+2||m==WM_CLOSE||m==WM_HOTKEY) return 0;
+    }
     switch(m){
     case updateResultMessage:
+        checking=false;
+        checkSucceeded=lp!=0;
         latestFrameVersion=wp;
         showFrameUpdate();
         return 0;

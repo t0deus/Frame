@@ -15,9 +15,9 @@ inline int width = 3;
 inline int diameter(Tool t,int size){
     return t==Marker?size*4:t==Censor?12+size*4:size;
 }
-static Gdiplus::TextureBrush* mosaic=nullptr;
 
 struct Object {
+    Gdiplus::TextureBrush* mosaic;
     EntryKind kind;
     Tool type;
     COLORREF color;
@@ -60,6 +60,8 @@ inline bool empty() {
 }
 
 static void freeObject(Object& o) {
+    delete o.mosaic;
+    o.mosaic=nullptr;
     if(o.points) HeapFree(GetProcessHeap(),0,o.points);
     if(o.text) HeapFree(GetProcessHeap(),0,o.text);
     o.points=nullptr; o.text=nullptr; o.count=o.capacity=0;
@@ -125,7 +127,14 @@ static bool appendObject(Object& o) {
     return true;
 }
 
+static void invalidateMosaics(){
+    for(int i=0;i<objectCount;i++){
+        delete objects[i].mosaic;
+        objects[i].mosaic=nullptr;
+    }
+}
 inline void cancel() {
+    if(textMoveNow) invalidateMosaics();
     freeObject(current);
     drawingNow=false;
     textMoveNow=false;
@@ -134,8 +143,6 @@ inline void cancel() {
 
 inline void reset() {
     cancel();
-    delete mosaic;
-    mosaic=nullptr;
     for(int i=0;i<objectCount;i++) freeObject(objects[i]);
     if(objects) HeapFree(GetProcessHeap(),0,objects);
     objects=nullptr; objectCount=objectCapacity=historyPosition=0;
@@ -149,14 +156,14 @@ inline void undo() {
     if(drawingNow || textMoveNow) cancel();
     if(historyPosition==0) return;
     const Object& entry=objects[--historyPosition];
-    if(entry.kind==MoveTextEntry) objects[entry.moveTarget].points[0]=entry.moveFrom;
+    if(entry.kind==MoveTextEntry){objects[entry.moveTarget].points[0]=entry.moveFrom;invalidateMosaics();}
 }
 
 inline void redo() {
     if(drawingNow || textMoveNow) cancel();
     if(historyPosition==objectCount) return;
     const Object& entry=objects[historyPosition++];
-    if(entry.kind==MoveTextEntry) objects[entry.moveTarget].points[0]=entry.moveTo;
+    if(entry.kind==MoveTextEntry){objects[entry.moveTarget].points[0]=entry.moveTo;invalidateMosaics();}
 }
 
 static POINT constrained(POINT start,POINT end) {
@@ -276,6 +283,7 @@ inline void moveText(POINT p,RECT selection) {
         if(selectionWidth>0) next.x=max(minX,min(next.x,maxX));
         if(selectionHeight>0) next.y=max(minY,min(next.y,maxY));
     }
+    if(next.x!=movingTextOrigin.x||next.y!=movingTextOrigin.y) invalidateMosaics();
     movingTextOrigin=next;
 }
 
@@ -290,6 +298,7 @@ inline void finishTextMove() {
         action.moveFrom=movingTextOriginalOrigin;
         action.moveTo=movingTextOrigin;
         if(appendObject(action)) objects[movingTextIndex].points[0]=movingTextOrigin;
+        else invalidateMosaics();
     }
     textMoveNow=false;
     movingTextIndex=-1;
@@ -308,11 +317,29 @@ static Gdiplus::Color objectColor(const Object& o) {
     return Gdiplus::Color(alpha,GetRValue(o.color),GetGValue(o.color),GetBValue(o.color));
 }
 
-static bool prepareMosaic(){
+static bool drawStroke(Gdiplus::Graphics& g,const Object& o,Gdiplus::TextureBrush* mosaic);
+static bool prepareMosaic(int index,Object& owner){
     using namespace Gdiplus;
-    if(mosaic) return true;
+    if(owner.mosaic) return true;
     constexpr int block=12;
     if(!frame.data) return false;
+    Frame composite;
+    const DWORD* source=frame.data;
+    if(index){
+        if(!composite.init(frame.w,frame.h)) return false;
+        memcpy(composite.data,frame.data,size_t(frame.w)*frame.h*4);
+        Bitmap layer(frame.w,frame.h,frame.w*4,PixelFormat32bppRGB,(BYTE*)composite.data);
+        Graphics g(&layer);
+        if(g.SetSmoothingMode(SmoothingModeAntiAlias)!=Ok||g.SetPixelOffsetMode(PixelOffsetModeHighQuality)!=Ok) return false;
+        TextureBrush* previous=nullptr;
+        for(int i=0;i<index;i++){
+            Object item=objects[i];
+            if(item.mosaic) previous=item.mosaic;
+            if(textMoveNow&&i==movingTextIndex) item.points=&movingTextOrigin;
+            if(!drawStroke(g,item,previous)) return false;
+        }
+        source=composite.data;
+    }
     Bitmap tiles((frame.w+block-1)/block,(frame.h+block-1)/block,PixelFormat32bppRGB);
     if(tiles.GetLastStatus()!=Ok) return false;
     // Anchor tiles to the frozen screen so overlapping strokes and crops use the same averages.
@@ -320,7 +347,7 @@ static bool prepareMosaic(){
         int r=0,g=0,b=0;
         int right=min(x+block,frame.w),bottom=min(y+block,frame.h);
         for(int j=y;j<bottom;j++) for(int i=x;i<right;i++){
-            DWORD pixel=frame.data[j*frame.w+i];
+            DWORD pixel=source[j*frame.w+i];
             r+=(pixel>>16)&255; g+=(pixel>>8)&255; b+=pixel&255;
         }
         int n=(right-x)*(bottom-y);
@@ -331,11 +358,11 @@ static bool prepareMosaic(){
         delete brush;
         return false;
     }
-    mosaic=brush;
+    owner.mosaic=brush;
     return true;
 }
 
-static bool drawStroke(Gdiplus::Graphics& g,const Object& o) {
+static bool drawStroke(Gdiplus::Graphics& g,const Object& o, Gdiplus::TextureBrush* mosaic) {
     using namespace Gdiplus;
     if(o.count<=0 || o.kind==MoveTextEntry) return true;
     if(o.type==TextTool) {
@@ -351,7 +378,7 @@ static bool drawStroke(Gdiplus::Graphics& g,const Object& o) {
     }
     REAL w=(REAL)diameter(o.type,o.width);
     if(o.type==Censor){
-        if(!prepareMosaic()) return false;
+        if(!mosaic) return false;
         GraphicsState state=g.Save();
         bool ok=g.SetInterpolationMode(InterpolationModeNearestNeighbor)==Ok &&
                 g.SetSmoothingMode(SmoothingModeNone)==Ok;
@@ -424,16 +451,21 @@ static bool renderGraphics(Gdiplus::Graphics& g,RECT selection,int originX,int o
        g.TranslateTransform((REAL)-originX,(REAL)-originY)!=Ok ||
        g.SetClip(RectF((REAL)selection.left,(REAL)selection.top,(REAL)w,(REAL)h),CombineModeReplace)!=Ok) return false;
     if(dirty&&g.SetClip(dirty,CombineModeIntersect)!=Ok) return false;
-    for(int i=0;i<historyPosition;i++) {
-        if(objects[i].kind==MoveTextEntry) continue;
-        if(textMoveNow && i==movingTextIndex){
-            Object preview=objects[i];
-            preview.points=&movingTextOrigin;
-            if(!drawStroke(g,preview)) return false;
-        }else if(!drawStroke(g,objects[i])) return false;
+    TextureBrush* mosaic=nullptr;
+    for(int i=0;i<historyPosition+int(drawingNow);i++){
+        Object& item=i==historyPosition?current:objects[i];
+        if(item.kind==MoveTextEntry) continue;
+        // Consecutive strokes share the same source to avoid blurring twice.
+        if(item.type!=Censor) mosaic=nullptr;
+        else if(!mosaic){
+            if(!prepareMosaic(i,item)) return false;
+            mosaic=item.mosaic;
+        }
+        Object preview=item;
+        if(textMoveNow&&i==movingTextIndex) preview.points=&movingTextOrigin;
+        if(!drawStroke(g,preview,mosaic)) return false;
     }
-    bool ok=!drawingNow || drawStroke(g,current);
-    return ok && g.GetLastStatus()==Ok;
+    return g.GetLastStatus()==Ok;
 }
 
 inline void render(HDC dc,RECT selection,HRGN dirty=nullptr) {

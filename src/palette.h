@@ -61,31 +61,31 @@ UINT_PTR CALLBACK paletteChooseColorHook(HWND dialog,UINT message,WPARAM,LPARAM 
 
 namespace palette {
 bool open=false;
-RECT bounds,cells[19];
 int hot=-1;
-COLORREF colors[]={
-    RGB(20,20,20),RGB(107,114,128),RGB(255,255,255),drawing::defaultColor,RGB(255,119,21),RGB(255,215,0),
-    RGB(135,205,30),RGB(0,161,85),RGB(0,164,152),RGB(0,188,231),RGB(0,120,215),RGB(43,57,155),
-    RGB(118,68,212),RGB(214,48,168),RGB(255,122,165),RGB(145,82,45),RGB(251,183,97),RGB(187,231,255)
+constexpr COLORREF colors[]={
+    RGB(0,0,0),RGB(255,255,255),RGB(128,128,128),RGB(255,0,0),RGB(0,255,0),
+    RGB(0,0,255),RGB(255,255,0),RGB(255,165,0),RGB(0,255,255),RGB(255,0,255)
 };
+constexpr int columns=5,other=_countof(colors);
+RECT bounds,cells[other+1];
 void show(){
     int pad=px(6),cell=px(24);
-    bounds=paletteBounds(actions[10],{0,0,frame.w,frame.h},cell*6+2*pad,cell*3+px(28)+2*pad);
-    for(int i=0;i<18;i++){
-        int x=bounds.left+pad+(i%6)*cell,y=bounds.top+pad+(i/6)*cell;
+    bounds=paletteBounds(actions[10],{0,0,frame.w,frame.h},cell*columns+2*pad,cell*(other/columns)+px(28)+2*pad);
+    for(int i=0;i<other;i++){
+        int x=bounds.left+pad+(i%columns)*cell,y=bounds.top+pad+(i/columns)*cell;
         cells[i]={x,y,x+cell,y+cell};
     }
-    cells[18]={bounds.left+pad,cells[17].bottom+px(4),bounds.right-pad,bounds.bottom-pad};
+    cells[other]={bounds.left+pad,cells[other-1].bottom+px(4),bounds.right-pad,bounds.bottom-pad};
     open=true;hot=-1;
 }
 int hit(POINT p){
-    for(int i=0;i<19;i++) if(PtInRect(cells+i,p)) return i;
+    for(int i=0;i<=other;i++) if(PtInRect(cells+i,p)) return i;
     return -1;
 }
 void draw(){
     fill(bounds,RGB(250,250,252));
     FrameRect(buffer,&bounds,GetSysColorBrush(COLOR_GRAYTEXT));
-    for(int i=0;i<18;i++){
+    for(int i=0;i<other;i++){
         RECT r=cells[i];
         if(i==hot||drawing::color==colors[i]){
             fill(r,i==hot?RGB(211,233,253):RGB(0,120,215));
@@ -97,20 +97,21 @@ void draw(){
         fill(r,colors[i]);
         if(colors[i]==RGB(255,255,255)) FrameRect(buffer,&r,GetSysColorBrush(COLOR_3DSHADOW));
     }
-    fill(cells[18],hot==18?RGB(211,233,253):RGB(237,239,242));
-    label(cells[18],tr(L"Other color…",L"Другой цвет…"),RGB(23,32,43));
+    fill(cells[other],hot==other?RGB(211,233,253):RGB(237,239,242));
+    label(cells[other],tr(L"Other color…",L"Другой цвет…"),RGB(23,32,43));
 }
 void choose(int id){
     open=false;hot=-1;
     if(id<0) return;
-    if(id<18){drawing::color=colors[id];return;}
+    if(id<other){drawing::color=colors[id];return;}
     PalettePlacement place{};
     if(!palettePlacement(&place)) return;
     busy=true;
     InvalidateRect(wnd,nullptr,FALSE);
     UpdateWindow(wnd);
-        static COLORREF custom[16]={RGB(239,55,55),RGB(255,216,0),RGB(22,165,103),
-            RGB(0,120,215),RGB(141,66,211),RGB(255,255,255)};
+        static COLORREF custom[16]{};
+        static bool initialized=false;
+        if(!initialized){memcpy(custom,colors,sizeof(colors));initialized=true;}
         CHOOSECOLORW chooser{};
         chooser.lStructSize=sizeof(chooser);
         chooser.hwndOwner=wnd;

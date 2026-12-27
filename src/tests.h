@@ -134,11 +134,44 @@ static int tests(){
         check(SendMessage(h,WM_GETICON,ICON_SMALL,0)&&SendMessage(h,WM_GETICON,ICON_BIG,0),
               "Frame icon installed on settings dialog");
         HWND tab=GetDlgItem(h,10),github=GetDlgItem(h,50),githubIcon=GetDlgItem(h,51);
+        check(!(GetWindowLongPtr(GetDlgItem(h,55),GWL_STYLE)&WS_VISIBLE),"Update button hidden on General");
+        check(!startUpdate(installedFrameVersion(),false),"Reject same version before starting installer");
+        SendMessage(host,updateResultMessage,installedFrameVersion()+1,1);
+        wchar_t tabName[64]{};
+        TCITEM other{};other.mask=TCIF_TEXT;other.pszText=tabName;other.cchTextMax=64;
+        TabCtrl_GetItem(tab,3,&other);
+        check(wcsstr(tabName,L"●")&&!updater,"Update badge without automatic installation");
         check(github&&githubIcon&&!(GetWindowLongPtr(github,GWL_STYLE)&WS_VISIBLE)&&
               !(GetWindowLongPtr(githubIcon,GWL_STYLE)&WS_VISIBLE),"GitHub link and icon hidden on General tab");
         TabCtrl_SetCurSel(tab,3);
         NMHDR changed{tab,10,TCN_SELCHANGE};
         SendMessage(h,WM_NOTIFY,10,(LPARAM)&changed);
+        check((GetWindowLongPtr(GetDlgItem(h,55),GWL_STYLE)&WS_VISIBLE)&&
+              IsWindowEnabled(GetDlgItem(h,55))&&!updater,"Manual update available on Other");
+        auto otherPageIntact=[&](){
+            for(int id=50;id<=56;id++){
+                HWND control=GetDlgItem(h,id);
+                if(id!=53&&!(GetWindowLongPtr(control,GWL_STYLE)&WS_VISIBLE)) return false;
+                for(HWND sibling=GetWindow(tab,GW_HWNDNEXT);sibling;sibling=GetWindow(sibling,GW_HWNDNEXT))
+                    if(sibling==control) return false;
+            }
+            return true;
+        };
+        check(otherPageIntact()&&(GetWindowLongPtr(GetDlgItem(h,53),GWL_STYLE)&WS_VISIBLE),
+              "Available version and controls above tab background");
+        SendMessage(host,updateResultMessage,0,1);
+        check(otherPageIntact()&&!(GetWindowLongPtr(GetDlgItem(h,53),GWL_STYLE)&WS_VISIBLE),
+              "Current version keeps all Other controls above tab background");
+        checking=true;
+        showFrameUpdate();
+        check(otherPageIntact()&&!IsWindowEnabled(GetDlgItem(h,55))&&GetWindowTextLengthW(GetDlgItem(h,56))>0,
+              "Manual check keeps Other page and progress text visible");
+        SendMessage(host,updateResultMessage,0,0);
+        check(otherPageIntact()&&IsWindowEnabled(GetDlgItem(h,55))&&GetWindowTextLengthW(GetDlgItem(h,56))>0,
+              "Failed check allows retry without hiding controls");
+        SendMessage(host,updateResultMessage,0,1);
+        TabCtrl_GetItem(tab,3,&other);
+        check(!wcsstr(tabName,L"●")&&!updater,"Clear badge when current");
         RECT linkRect{},iconRect{};
         LITEM link{};
         link.mask=LIF_ITEMINDEX|LIF_STATE;
@@ -377,6 +410,37 @@ static int tests(){
             check(written&&exported.GetPixel(113,21,&pixel)==Gdiplus::Ok&&
                   abs(int(pixel.GetGreen())-127)<8,"Mosaic in saved image");
         }
+        drawing::tool=drawing::Brush;
+        drawing::begin({260,170});
+        drawing::finish({330,170},false);
+        drawing::tool=drawing::Censor;
+        drawing::begin({260,170});
+        drawing::finish({330,170},false);
+        ExportPixels layered(redacted);
+        int offset=11*228+151;
+        DWORD mixedInk=layered.data?layered.data[offset]&0xffffff:0;
+        check((mixedInk>>16)>((mixedInk>>8)&255)&&mixedInk!=0xff0000,"Mosaic mixes previous brush strokes");
+        draw(dc);
+        auto seen=GetPixel(buffer,288,170);
+        check(mixedInk==RGB(GetBValue(seen),GetGValue(seen),GetRValue(seen)),"Layered mosaic matches preview");
+        drawing::undo();
+        ExportPixels sharp(redacted);
+        check(sharp.data&&(sharp.data[offset]&0xffffff)==0xff0000,"Undo mosaic restores brush");
+        drawing::redo();
+        ExportPixels again(redacted);
+        check(again.data&&(again.data[offset]&0xffffff)==mixedInk,"Redo mosaic preserves colors");
+        drawing::reset();
+        drawing::addText({255,165},L"Frame");
+        drawing::tool=drawing::Censor;
+        drawing::begin({250,176});
+        drawing::finish({350,176},false);
+        ExportPixels letters(redacted);
+        bool hasRed=false;
+        if(letters.data) for(int x=260;x<310;x++){
+            DWORD value=letters.data[17*228+x-137];
+            if(((value>>16)&255)>((value>>8)&255)+5) hasRed=true;
+        }
+        check(hasRed,"Mosaic includes text color");
         for(int y=156;y<204;y++) for(int x=132;x<372;x++)
             frame.data[y*frame.w+x]=0xff000000u|(x<<8)|y;
         drawing::reset();
@@ -574,13 +638,23 @@ static int tests(){
             check(encode(L"palette.png",{0,0,pw,ph},0,100),"Palette preview");
             for(int j=0;j<frame.w*frame.h;j++) frame.data[j]=0xfffafafa;
         }
-        RECT tile=palette::cells[10];
+        bool paletteOK=palette::other==10;
+        for(int i=0;i<palette::other;i++){
+            RECT cell=palette::cells[i];
+            POINT pt={(cell.left+cell.right)/2,(cell.top+cell.bottom)/2};
+            paletteOK=paletteOK&&palette::hit(pt)==i&&GetPixel(buffer,pt.x,pt.y)==palette::colors[i];
+        }
+        check(paletteOK,"Ten palette swatches match RGB and hit targets");
+        SendMessage(wnd,WM_KEYDOWN,VK_RIGHT,0);
+        SendMessage(wnd,WM_KEYDOWN,VK_DOWN,0);
+        check(palette::hot==5,"Palette keyboard navigation across five columns");
+        RECT tile=palette::cells[9];
         mouse(WM_LBUTTONDOWN,tile.left+4,tile.top+4);
         mouse(WM_LBUTTONUP,tile.left+4,tile.top+4);
-        check(!palette::open&&drawing::color==palette::colors[10],"Palette color");
+        check(!palette::open&&drawing::color==RGB(255,0,255),"Palette color");
         click(10);
         SendMessage(wnd,WM_KEYDOWN,VK_ESCAPE,0);
-        check(wnd&&!palette::open&&drawing::color==palette::colors[10],"Cancel palette");
+        check(wnd&&!palette::open&&drawing::color==RGB(255,0,255),"Cancel palette");
         RECT originalSelection=sel;
         drawing::reset();
         drawing::tool=drawing::Line;
@@ -841,7 +915,7 @@ static int tests(){
             draw(target);
             ReleaseDC(wnd,target);
             DestroyWindow(wnd);
-            if(brushCursor||drawing::mosaic) ok=false;
+            if(brushCursor||drawing::objects) ok=false;
             if(i==1||i%10==0){
                 DWORD count=0;
                 GetProcessHandleCount(GetCurrentProcess(),&count);
