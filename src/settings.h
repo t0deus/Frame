@@ -150,6 +150,11 @@ static bool startupKeys(Config c,wchar_t (&message)[640]){
     return false;
 }
 static int listening=-1;
+static HWND altPrintInput;
+static void releaseAltPrintInput(){
+    if(altPrintInput) UnregisterHotKey(altPrintInput,3);
+    altPrintInput=nullptr;
+}
 static void keyLabels(){
     for(int i=0;i<2;i++){
         wchar_t text[140];
@@ -193,17 +198,18 @@ static void tabPage(){
     for(int i=20;i<=56;i++) if(i!=53&&GetDlgItem(settings,i))
         ShowWindow(GetDlgItem(settings,i),i/10==idx+2?SW_SHOW:SW_HIDE);
     showFrameUpdate();
+    releaseAltPrintInput();
     listening=-1; keyLabels();
 }
 static bool recordKey(MSG m){
     if(!settings||listening<0) return false;
     if(m.message!=WM_KEYDOWN&&m.message!=WM_SYSKEYDOWN&&m.message!=WM_HOTKEY&&
-       !(m.message==WM_KEYUP&&m.wParam==VK_SNAPSHOT)) return false;
+       !((m.message==WM_KEYUP||m.message==WM_SYSKEYUP)&&m.wParam==VK_SNAPSHOT)) return false;
     int k=(int)m.wParam;
     if(k==VK_TAB&&m.message!=WM_HOTKEY) return false;
     int mods=((GetKeyState(VK_CONTROL)&0x8000)?MOD_CONTROL:0)|
              ((GetKeyState(VK_SHIFT)&0x8000)?MOD_SHIFT:0)|
-             ((GetKeyState(VK_MENU)&0x8000)?MOD_ALT:0);
+             (((GetKeyState(VK_MENU)&0x8000)||(m.lParam&(1LL<<29)))?MOD_ALT:0);
     if(m.message==WM_HOTKEY){k=HIWORD(m.lParam);mods=LOWORD(m.lParam)&7;}
     if(k==VK_CONTROL||k==VK_SHIFT||k==VK_MENU||k==VK_LWIN||k==VK_RWIN) return true;
     if(k!=VK_ESCAPE){
@@ -219,6 +225,7 @@ static bool recordKey(MSG m){
         }
         draft.keys[listening]=candidate;
     }
+    releaseAltPrintInput();
     listening=-1; keyLabels();
     SetFocus(GetDlgItem(settings,10));
     return true;
@@ -316,7 +323,7 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
         }
     }
     if(m==WM_CLOSE){if(!updater) DestroyWindow(h);return TRUE;}
-    if(m==WM_DESTROY){settings=nullptr;listening=-1;autostartStateKnown=false;return TRUE;}
+    if(m==WM_DESTROY){releaseAltPrintInput();settings=nullptr;listening=-1;autostartStateKnown=false;return TRUE;}
     if(m==WM_NCDESTROY){
         if(settingsGitHubIcon) DestroyIcon(settingsGitHubIcon);
         settingsGitHubIcon=nullptr;
@@ -350,11 +357,18 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
         return TRUE;
     }
     if(id==31||id==33){
-        if(HIWORD(wp)==EN_SETFOCUS){listening=(id-31)/2;keyLabels();}
-        if(HIWORD(wp)==EN_KILLFOCUS){listening=-1;keyLabels();}
+        if(HIWORD(wp)==EN_SETFOCUS){
+            listening=(id-31)/2;
+            // Windows may consume Alt+PrintScreen before the edit receives a key message.
+            releaseAltPrintInput();
+            if(RegisterHotKey((HWND)lp,3,MOD_ALT|MOD_NOREPEAT,VK_SNAPSHOT)) altPrintInput=(HWND)lp;
+            keyLabels();
+        }
+        if(HIWORD(wp)==EN_KILLFOCUS){releaseAltPrintInput();listening=-1;keyLabels();}
         return TRUE;
     }
     if(id!=1&&id!=55) return FALSE;
+    releaseAltPrintInput();
     draft.lang=SendDlgItemMessage(h,21,CB_GETCURSEL,0,0);
     draft.format=SendDlgItemMessage(h,41,CB_GETCURSEL,0,0);
     draft.notify=IsDlgButtonChecked(h,22);draft.sound=IsDlgButtonChecked(h,23);

@@ -134,6 +134,17 @@ static int tests(){
         check(SendMessage(h,WM_GETICON,ICON_SMALL,0)&&SendMessage(h,WM_GETICON,ICON_BIG,0),
               "Frame icon installed on settings dialog");
         HWND tab=GetDlgItem(h,10),github=GetDlgItem(h,50),githubIcon=GetDlgItem(h,51);
+        for(int i=0;i<2;i++){
+            HWND input=GetDlgItem(h,31+i*2);
+            int prior=draft.keys[i];
+            SendMessage(h,WM_COMMAND,MAKEWPARAM(31+i*2,EN_SETFOCUS),(LPARAM)input);
+            MSG key{input,WM_HOTKEY,3,MAKELPARAM(MOD_ALT,VK_SNAPSHOT)};
+            if(i){key.message=WM_SYSKEYUP;key.wParam=VK_SNAPSHOT;key.lParam=1LL<<29;}
+            check(recordKey(key)&&draft.keys[i]==(VK_SNAPSHOT|(MOD_ALT<<8))&&!altPrintInput,
+                  "Record Alt + PrintScreen and release temporary binding");
+            draft.keys[i]=prior;
+        }
+        keyLabels();
         check(!(GetWindowLongPtr(GetDlgItem(h,55),GWL_STYLE)&WS_VISIBLE),"Update button hidden on General");
         check(!startUpdate(installedFrameVersion(),false),"Reject same version before starting installer");
         SendMessage(host,updateResultMessage,installedFrameVersion()+1,1);
