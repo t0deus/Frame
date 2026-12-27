@@ -1,19 +1,56 @@
 #pragma once
 namespace overlay {
 HWND wnd,returnWindow;
-RECT sel,initial,bar,actions[14];
+RECT sel,initial,bar,actions[15];
 POINT anchor;
 int drag,hover=-1,pressed=-1,dpi;
 bool busy;
 bool tipReady;
 HWND sizeWidth,sizeHeight;
-const UINT_PTR tipTimer=1;
+const UINT_PTR tipTimer=1,widthTimer=3;
+bool widthTip,widthOpen;
+RECT widthBox;
+constexpr int minStroke=1,maxStroke=64;
+int wheelRemainder;
 HDC buffer,dimmed,originalFrame;
 HRGN paintRegion;
 HBITMAP shade,previousShade;
 HBITMAP surface,old;
 HFONT font,icons;
 HCURSOR editorCursor;
+HCURSOR brushCursor;
+int cursorDiameter;
+
+HCURSOR brushOutline(int diameter){
+    if(brushCursor&&diameter==cursorDiameter) return brushCursor;
+    int center=(diameter+1)/2+2,side=center*2+1;
+    int stride=((side+15)/16)*2;
+    BYTE* bits=(BYTE*)HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,2*stride*side);
+    if(!bits) return nullptr;
+    memset(bits,255,stride*side);
+    for(int y=0;y<side;y++) for(int x=0;x<side;x++){
+        int dx=x-center,dy=y-center;
+        float distance=sqrtf(float(dx*dx+dy*dy))-diameter/2.f;
+        if(distance < -0.5f || distance>=1.5f) continue;
+        int offset=y*stride+x/8,mask=128>>(x%8);
+        bits[offset]&=~mask;
+        if(distance<0.5f) bits[offset+side*stride]|=mask;
+    }
+    ICONINFO info{FALSE,(DWORD)center,(DWORD)center,CreateBitmap(side,side*2,1,1,bits),nullptr};
+    HeapFree(GetProcessHeap(),0,bits);
+    if(!info.hbmMask) return nullptr;
+    HCURSOR next=CreateIconIndirect(&info);
+    DeleteObject(info.hbmMask);
+    if(next){
+        if(brushCursor){
+            if(GetCursor()==brushCursor) SetCursor(next);
+            DestroyCursor(brushCursor);
+        }
+        brushCursor=next;
+        cursorDiameter=diameter;
+    }
+    return next;
+}
 
 HCURSOR selectionCrosshair(){
     static HCURSOR cursor=nullptr;
@@ -21,6 +58,14 @@ HCURSOR selectionCrosshair(){
     return cursor?cursor:LoadCursorW(nullptr,IDC_CROSS);
 }
 void setEditorCursor(LPCWSTR id){
+    if(id==IDC_CROSS && !drag){
+        auto tool=drawing::tool;
+        if(tool==drawing::TextTool) id=IDC_IBEAM;
+        if(tool==drawing::Brush||tool==drawing::Marker||tool==drawing::Censor){
+            editorCursor=brushOutline(drawing::diameter(tool,drawing::width));
+            if(editorCursor){SetCursor(editorCursor);return;}
+        }
+    }
     editorCursor=id==IDC_CROSS?selectionCrosshair():LoadCursorW(nullptr,id);
     SetCursor(editorCursor);
 }
@@ -108,22 +153,23 @@ bool badgeVisible(){
     return selected()&&(!drawingMode()||sizeBadge().bottom<=sel.top);
 }
 bool shiftDown(){return (GetKeyState(VK_SHIFT)&0x8000)!=0;}
-void chooseStyle(int id){
-    if(id==10){
-        palette::show();
-    }else{
-        HMENU menu=CreatePopupMenu();
-        int widths[]={1,2,3,4,6,8,12};
-        for(int value:widths){
-            wchar_t name[24];
-            swprintf(name,24,L"%d px",value);
-            AppendMenu(menu,MF_STRING|(drawing::width==value?MF_CHECKED:0),value,name);
-        }
-        POINT pos={actions[id].left,actions[id].bottom};
-        ClientToScreen(wnd,&pos);
-        int value=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY,pos.x,pos.y,0,wnd,nullptr);
-        DestroyMenu(menu);
-        if(value) drawing::width=value;
+int widthArrow(POINT p){
+    if(!PtInRect(&widthBox,p)) return 0;
+    return p.x<widthBox.left+px(28)?-1:p.x>=widthBox.right-px(28)?1:0;
+}
+void drawWidthBox(){
+    fill(widthBox,RGB(250,250,252));
+    FrameRect(buffer,&widthBox,GetSysColorBrush(COLOR_GRAYTEXT));
+    wchar_t value[16];
+    swprintf(value,16,L"%d px",drawing::width);
+    label(widthBox,value,RGB(35,39,45));
+    int y=(widthBox.top+widthBox.bottom)/2;
+    for(int dir=-1;dir<=1;dir+=2){
+        int x=dir<0?widthBox.left+px(14):widthBox.right-px(14);
+        bool disabled=drawing::width==(dir<0?minStroke:maxStroke);
+        COLORREF c=disabled?RGB(180,180,180):RGB(0,102,184);
+        for(int dy=-1;dy<=1;dy+=2)
+            toolbarLine(x+dir*px(2),y,x-dir*px(2),y+dy*px(4),c,px(2));
     }
 }
 void drawScene(HRGN dirty=nullptr){
@@ -161,6 +207,7 @@ void drawScene(HRGN dirty=nullptr){
         drawFadingPanel(bar,drawActions);
         if(palette::open) palette::draw();
         if(shapesOpen) drawShapes();
+        if(widthOpen) drawWidthBox();
     }else if(!drag){
         full.bottom=px(80);
         label(full,tr(L"Drag to select an area    •    Esc to cancel",L"Выделите область мышью    •    Esc для отмены"),RGB(255,255,255));
@@ -196,11 +243,17 @@ void action(int id){
     if(!selected()) return;
     if(id>=3){
         if(id==3) drawing::tool=drawing::TextTool;
+        else if(id==14) drawing::tool=drawing::Censor;
         else if(id==8){drawing::tool=drawing::RectangleTool;showShapes();}
         else if(id<=7) drawing::tool=static_cast<drawing::Tool>(id-3);
         else if(id==12) drawing::undo();
         else if(id==13) drawing::redo();
-        else {busy=true;chooseStyle(id);busy=false;}
+        else if(id==10) palette::show();
+        else if(id==11){
+            widthTip=false;
+            widthBox=paletteBounds(actions[11],canvasBounds(),px(112),px(30));
+            widthOpen=true;
+        }
         return;
     }
     busy=true;
@@ -292,6 +345,18 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
         break;
     case WM_LBUTTONDOWN:{
         if(busy) return 0;
+        if(widthOpen){
+            if(PtInRect(&widthBox,p)){
+                drawing::width=max(minStroke,min(maxStroke,drawing::width+widthArrow(p)));
+                break;
+            }
+            widthOpen=false;
+            int target=button(p);
+            if(target<0||target==11){
+                setEditorCursor(target<0?IDC_CROSS:IDC_HAND);
+                break;
+            }
+        }
         if(sizeWidth&&sizeClick(p)) break;
         RECT currentBadge=sizeBadge();
         if(badgeVisible()&&!shapesOpen&&!palette::open&&PtInRect(&currentBadge,p)){
@@ -346,6 +411,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
         break;
     }
     case WM_MOUSEMOVE:{
+        if(widthOpen){setEditorCursor(widthArrow(p)?IDC_HAND:IDC_ARROW);return 0;}
         if(draggingTextField||textOutlineHit(p)){
             setEditorCursor(IDC_SIZEALL);
             if(draggingTextField) moveTextField(p);
@@ -377,12 +443,12 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
             break;
         }
         int b=drag?-1:button(p),mode=drag?drag:drawingMode()?Fresh:hit(p);
-        if(!drag&&canMoveText(p)&&(textHandleAt(p)>=0||drawing::textAt(p))) mode=Move;
+        bool overText=!drag&&canMoveText(p)&&(textHandleAt(p)>=0||drawing::textAt(p));
         if(b>=0&&hover<0){
             TRACKMOUSEEVENT track={sizeof(track),TME_LEAVE,h,0};
             TrackMouseEvent(&track);
         }
-        setEditorCursor(b>=0?IDC_HAND:mode==Move?IDC_SIZEALL:mode==Fresh?IDC_CROSS:
+        setEditorCursor(b>=0?IDC_HAND:overText?IDC_SIZEALL:mode==Move||mode==Fresh?IDC_CROSS:
             mode<=2?IDC_SIZEWE:mode==4||mode==8?IDC_SIZENS:mode==5||mode==10?IDC_SIZENWSE:IDC_SIZENESW);
         if(drag){
             dragSelection(p);
@@ -391,6 +457,27 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
         if(!drag&&hover==b) return 0;
         KillTimer(h,tipTimer);tipReady=false;hover=b;
         if(b>=0&&!drag&&pressed<0) SetTimer(h,tipTimer,1000,nullptr);
+        break;
+    }
+    case WM_MOUSEWHEEL:{
+        if(!(key&MK_CONTROL)||!selected()||busy||drag||sizeWidth||draggingTextField||
+           drawing::active()||drawing::movingText()) return 0;
+        wheelRemainder+=GET_WHEEL_DELTA_WPARAM(key);
+        int steps=wheelRemainder/WHEEL_DELTA;
+        wheelRemainder%=WHEEL_DELTA;
+        if(!steps) return 0;
+        int next=max(minStroke,min(maxStroke,drawing::width+steps));
+        if(textField && next!=drawing::width){
+            HFONT replacement=makeTextFont(next);
+            if(!replacement) return 0;
+            SendMessageW(textField,WM_SETFONT,(WPARAM)replacement,TRUE);
+            DeleteObject(textFont);
+            textFont=replacement;
+            fitTextField();
+        }
+        drawing::width=next;
+        if(brushCursor&&editorCursor==brushCursor) setEditorCursor(IDC_CROSS);
+        widthTip=!widthOpen&&!shapesOpen&&!palette::open&&SetTimer(h,widthTimer,1000,nullptr)!=0;
         break;
     }
     case WM_MOUSELEAVE: KillTimer(h,tipTimer);tipReady=false;hover=-1; break;
@@ -409,7 +496,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
         if(drawing::active()) drawing::finish(p,shiftDown());
         if(drag){update(p);panelFade.to(selected()?255:0);}
         KillTimer(h,tipTimer);tipReady=false;drag=0; pressed=-1; hover=-1; ReleaseCapture();
-        if(b>=0&&button(p)==b) action(b);
+        if(b>=0&&button(p)==b){widthTip=false;action(b);}
         break;
     }
     case WM_CAPTURECHANGED:
@@ -418,6 +505,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
         if(drawing::active()||drawing::movingText()) drawing::cancel();
         KillTimer(h,tipTimer);tipReady=false;drag=0; pressed=-1; hover=-1; break;
     case WM_TIMER:
+        if(key==widthTimer){KillTimer(h,widthTimer);widthTip=false;break;}
         if(key==panelFade.timer){
             panelFade.tick(GetTickCount64());
             InvalidateRect(h,&bar,FALSE);
@@ -430,6 +518,13 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
         if(key==tipTimer){KillTimer(h,tipTimer);if(hover>=0&&pressed<0&&!drag&&!busy){tipReady=true;InvalidateRect(h,nullptr,FALSE);}return 0;}
         break;
     case WM_KEYDOWN:
+        if(widthOpen){
+            if(key==VK_ESCAPE||key==VK_RETURN){widthOpen=false;break;}
+            if(key==VK_LEFT||key==VK_RIGHT){
+                drawing::width=max(minStroke,min(maxStroke,drawing::width+(key==VK_LEFT?-1:1)));
+                break;
+            }
+        }
         if(sizeWidth) return 0;
         if(key==VK_ESCAPE&&(lp&(1LL<<30))) break;
         if(draggingTextField){
@@ -458,12 +553,10 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
             else if(key==VK_UP) i=max(0,i-6);
             break;
         }
-        if(drawing::active()){
-            if(key==VK_ESCAPE){drawing::cancel();ReleaseCapture();drawing::tool=drawing::Select;}
-            break;
-        }
+        if(drawing::active()&&key!=VK_ESCAPE) break;
         if(key==VK_ESCAPE){
-            if(drawing::tool!=drawing::Select){drawing::tool=drawing::Select;break;}
+            if(drawing::active()){drawing::cancel();ReleaseCapture();}
+            if(drawing::tool!=drawing::Select){drawing::tool=drawing::Select;setEditorCursor(IDC_CROSS);break;}
             closeEditor();return 0;
         }
         if(drag) return 0;
@@ -500,6 +593,11 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
     }
     case WM_CLOSE: closeEditor();return 0;
     case WM_DESTROY:
+        if(brushCursor){
+            if(GetCursor()==brushCursor) SetCursor(LoadCursorW(nullptr,IDC_ARROW));
+            DestroyCursor(brushCursor);
+            brushCursor=nullptr;
+        }
         panelFade.snap(255);
         releasePanelScratch();
         if(originalFrame){DeleteDC(originalFrame);originalFrame=nullptr;}
@@ -524,7 +622,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
 }
 bool show(bool visible=true,HWND fullscreen=nullptr){
     drawing::tool=drawing::Select;
-    sel={}; drag=0; hover=pressed=-1;tipReady=false;
+    sel={}; drag=0; hover=pressed=-1;tipReady=widthTip=widthOpen=false;wheelRemainder=0;
     editorCursor=selectionCrosshair();
     wnd=CreateWindowEx(WS_EX_TOPMOST,L"UntitlenArea",title,WS_POPUP|WS_CLIPCHILDREN,
         screen.left,screen.top,frame.w,frame.h,nullptr,nullptr,instance,nullptr);

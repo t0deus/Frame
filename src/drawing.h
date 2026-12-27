@@ -4,14 +4,18 @@
 // Uses the Win32 and GDI+ declarations included by output.h.
 namespace drawing {
 
-enum Tool { Select, Brush, Marker, Line, Arrow, RectangleTool, EllipseTool, TextTool };
+enum Tool { Select, Brush, Marker, Line, Arrow, RectangleTool, EllipseTool, TextTool, Censor };
 enum EntryKind { DrawEntry, MoveTextEntry };
-inline constexpr int textSize = 18;
+inline int textSize(int stroke){return max(8,min(96,stroke*6));}
 
 inline Tool tool = Select;
 inline constexpr COLORREF defaultColor = RGB(255,0,0);
 inline COLORREF color = defaultColor;
 inline int width = 3;
+inline int diameter(Tool t,int size){
+    return t==Marker?size*4:t==Censor?12+size*4:size;
+}
+static Gdiplus::TextureBrush* mosaic=nullptr;
 
 struct Object {
     EntryKind kind;
@@ -84,7 +88,7 @@ static bool measureText(Object& o,POINT origin,Gdiplus::RectF& bounds) {
     if(!o.text || !startGdiplus()) return false;
     if(!o.textMetricsValid) {
         FontFamily family(L"Segoe UI");
-        Font font(&family,(REAL)textSize,FontStyleRegular,UnitPixel);
+        Font font(&family,(REAL)textSize(o.width),FontStyleRegular,UnitPixel);
         Bitmap bitmap(1,1,PixelFormat32bppARGB);
         Graphics graphics(&bitmap);
         StringFormat format(StringFormatFlagsNoFitBlackBox | StringFormatFlagsLineLimit | StringFormatFlagsNoClip);
@@ -130,6 +134,8 @@ inline void cancel() {
 
 inline void reset() {
     cancel();
+    delete mosaic;
+    mosaic=nullptr;
     for(int i=0;i<objectCount;i++) freeObject(objects[i]);
     if(objects) HeapFree(GetProcessHeap(),0,objects);
     objects=nullptr; objectCount=objectCapacity=historyPosition=0;
@@ -169,7 +175,7 @@ inline void begin(POINT p) {
     current.color=color;
     current.width=width<1?1:width;
     if(!addPoint(current,p)) return;
-    if(tool!=Brush && tool!=Marker) current.points[current.count++]=p;
+    if(tool!=Brush && tool!=Marker && tool!=Censor) current.points[current.count++]=p;
     drawingNow=true;
 }
 
@@ -195,7 +201,7 @@ inline bool addText(POINT origin,LPCWSTR text) {
 inline void move(POINT p,bool shift) {
     if(!drawingNow) return;
 
-    if(current.type==Brush || current.type==Marker) addPoint(current,p);
+    if(current.type==Brush || current.type==Marker || current.type==Censor) addPoint(current,p);
     else if(current.count>=2) current.points[1]=shift &&
         (current.type==RectangleTool || current.type==EllipseTool)
         ? constrained(current.points[0],p) : p;
@@ -302,13 +308,40 @@ static Gdiplus::Color objectColor(const Object& o) {
     return Gdiplus::Color(alpha,GetRValue(o.color),GetGValue(o.color),GetBValue(o.color));
 }
 
+static bool prepareMosaic(){
+    using namespace Gdiplus;
+    if(mosaic) return true;
+    constexpr int block=12;
+    if(!frame.data) return false;
+    Bitmap tiles((frame.w+block-1)/block,(frame.h+block-1)/block,PixelFormat32bppRGB);
+    if(tiles.GetLastStatus()!=Ok) return false;
+    // Anchor tiles to the frozen screen so overlapping strokes and crops use the same averages.
+    for(int y=0;y<frame.h;y+=block) for(int x=0;x<frame.w;x+=block){
+        int r=0,g=0,b=0;
+        int right=min(x+block,frame.w),bottom=min(y+block,frame.h);
+        for(int j=y;j<bottom;j++) for(int i=x;i<right;i++){
+            DWORD pixel=frame.data[j*frame.w+i];
+            r+=(pixel>>16)&255; g+=(pixel>>8)&255; b+=pixel&255;
+        }
+        int n=(right-x)*(bottom-y);
+        if(tiles.SetPixel(x/block,y/block,Color(255,r/n,g/n,b/n))!=Ok) return false;
+    }
+    auto brush=new TextureBrush(&tiles,WrapModeClamp);
+    if(!brush||brush->GetLastStatus()!=Ok||brush->ScaleTransform(block,block)!=Ok){
+        delete brush;
+        return false;
+    }
+    mosaic=brush;
+    return true;
+}
+
 static bool drawStroke(Gdiplus::Graphics& g,const Object& o) {
     using namespace Gdiplus;
     if(o.count<=0 || o.kind==MoveTextEntry) return true;
     if(o.type==TextTool) {
         if(!o.text) return false;
         FontFamily family(L"Segoe UI");
-        Font font(&family,(REAL)textSize,FontStyleRegular,UnitPixel);
+        Font font(&family,(REAL)textSize(o.width),FontStyleRegular,UnitPixel);
         SolidBrush brush(objectColor(o));
         POINT p=o.points[0];
         PointF origin((REAL)p.x,(REAL)p.y);
@@ -316,9 +349,23 @@ static bool drawStroke(Gdiplus::Graphics& g,const Object& o) {
         if(family.GetLastStatus()!=Ok || font.GetLastStatus()!=Ok || brush.GetLastStatus()!=Ok || format.GetLastStatus()!=Ok) return false;
         return g.DrawString(o.text,-1,&font,origin,&format,&brush)==Ok;
     }
+    REAL w=(REAL)diameter(o.type,o.width);
+    if(o.type==Censor){
+        if(!prepareMosaic()) return false;
+        GraphicsState state=g.Save();
+        bool ok=g.SetInterpolationMode(InterpolationModeNearestNeighbor)==Ok &&
+                g.SetSmoothingMode(SmoothingModeNone)==Ok;
+        if(o.count==1){
+            ok=ok&&g.FillEllipse(mosaic,o.points[0].x-w/2,o.points[0].y-w/2,w,w)==Ok;
+        }else{
+            Pen pen(mosaic,w);
+            ok=ok&&pen.GetLastStatus()==Ok&&pen.SetStartCap(LineCapRound)==Ok&&
+               pen.SetEndCap(LineCapRound)==Ok&&pen.SetLineJoin(LineJoinRound)==Ok&&
+               g.DrawLines(&pen,(Point*)o.points,o.count)==Ok;
+        }
+        return g.Restore(state)==Ok&&ok;
+    }
     Color c=objectColor(o);
-    REAL w=(REAL)(o.width<1?1:o.width);
-    if(o.type==Marker) w*=4.0f;
     if(o.count==1) {
         SolidBrush b(c);
         REAL r=w/2.0f;

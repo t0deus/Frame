@@ -158,6 +158,7 @@ void drawTextDragPreview(){
 }
 
 LRESULT CALLBACK textProc(HWND field,UINT msg,WPARAM key,LPARAM lp,UINT_PTR,DWORD_PTR){
+    if(msg==WM_MOUSEWHEEL && (key&MK_CONTROL)) return SendMessageW(wnd,msg,key,lp);
     bool commit=key==VK_RETURN&&(GetKeyState(VK_CONTROL)&0x8000);
     if(msg==WM_KEYDOWN&&(key==VK_ESCAPE||commit)){
         closeText(commit);
@@ -171,13 +172,16 @@ LRESULT CALLBACK textProc(HWND field,UINT msg,WPARAM key,LPARAM lp,UINT_PTR,DWOR
     return DefSubclassProc(field,msg,key,lp);
 }
 
+HFONT makeTextFont(int width){
+    return CreateFont(-drawing::textSize(width),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,
+                      CLEARTYPE_QUALITY,0,L"Segoe UI");
+}
 void startText(POINT at){
     constexpr int minimumWidth=12,minimumHeight=24;
     if(frame.w<minimumWidth||frame.h<minimumHeight) return;
     textOrigin={min(at.x,frame.w-minimumWidth),min(at.y,frame.h-minimumHeight)};
     textBounds={};
-    textFont=CreateFont(-drawing::textSize,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,
-                        CLEARTYPE_QUALITY,0,L"Segoe UI");
+    textFont=makeTextFont(drawing::width);
     textField=CreateWindowExW(0,L"EDIT",L"",WS_CHILD|ES_MULTILINE|ES_WANTRETURN|
         ES_AUTOHSCROLL|ES_AUTOVSCROLL,textOrigin.x,textOrigin.y,1,1,wnd,nullptr,instance,nullptr);
     if(!textField){

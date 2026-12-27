@@ -224,7 +224,7 @@ static int tests(){
         check(GetPixel(buffer,200,200)==RGB(0,200,200),"Selection pixels");
         check(GetGValue(GetPixel(buffer,200,25))<150,"Dimmed exterior");
         check(IsRectEmpty(&actions[9]),"Ellipse only in submenu");
-        for(int i=0;i<14;i++){
+        for(int i=0;i<15;i++){
             if(i==9) continue;
             RECT r=actions[i];
             check(button({(r.left+r.right)/2,(r.top+r.bottom)/2})==i,"Toolbar action");
@@ -263,6 +263,124 @@ static int tests(){
             SendMessage(wnd,WM_MOUSELEAVE,0,0);
             check(hover==-1&&!tipReady,"Hide tooltip on leave");
         }
+        int startWidth=drawing::width;
+        SendMessage(wnd,WM_MOUSEWHEEL,MAKEWPARAM(0,120),0);
+        check(!widthTip&&drawing::width==startWidth,"Plain wheel ignored");
+        for(int pass=0;pass<2;pass++){
+            SendMessage(wnd,WM_MOUSEWHEEL,MAKEWPARAM(MK_CONTROL,60),0);
+            check(drawing::width==startWidth,"Accumulate partial wheel");
+            SendMessage(wnd,WM_MOUSEWHEEL,MAKEWPARAM(MK_CONTROL,60),0);
+            check(widthTip&&drawing::width==startWidth+1,"Wheel size notification");
+            draw(dc);
+            if(!pass){
+                int height=min(frame.h-bar.top,px(75));
+                for(int y=0;y<height;y++) for(int x=0;x<w;x++){
+                    auto c=GetPixel(buffer,bar.left+x,bar.top+y);
+                    frame.data[y*frame.w+x]=RGB(GetBValue(c),GetGValue(c),GetRValue(c));
+                }
+                check(encode(L"wheel.png",{0,0,w,height},0,100),"Wheel preview");
+            }
+            startText({130,150});
+            if(textField){
+                SendMessage(textField,WM_MOUSEWHEEL,MAKEWPARAM(MK_CONTROL,-120),0);
+                LOGFONTW lf{};
+                GetObjectW(textFont,sizeof(lf),&lf);
+                check(drawing::width==startWidth&&lf.lfHeight==-drawing::textSize(startWidth),"Wheel updates draft font");
+                closeText(false);
+            }else check(false,"Draft for wheel test");
+            SendMessage(wnd,WM_TIMER,widthTimer,0);
+            check(!widthTip,"Wheel notification expires");
+        }
+        action(11);
+        int middle=(widthBox.top+widthBox.bottom)/2;
+        auto clickWidth=[&](int x){
+            SendMessage(wnd,WM_LBUTTONDOWN,0,MAKELPARAM(x,middle));
+            SendMessage(wnd,WM_LBUTTONUP,0,MAKELPARAM(x,middle));
+        };
+        clickWidth(widthBox.right-8);
+        check(widthOpen&&drawing::width==startWidth+1,"Increase stroke with arrow");
+        SendMessage(wnd,WM_MOUSEWHEEL,MAKEWPARAM(MK_CONTROL,12000),0);
+        clickWidth(widthBox.right-8);
+        check(drawing::width==maxStroke,"Wheel and arrow upper bound");
+        SendMessage(wnd,WM_MOUSEWHEEL,MAKEWPARAM(MK_CONTROL,-12000),0);
+        clickWidth(widthBox.left+8);
+        check(drawing::width==minStroke,"Wheel and arrow lower bound");
+        SendMessage(wnd,WM_KEYDOWN,VK_ESCAPE,0);
+        check(!widthOpen,"Close width control");
+        drawing::width=startWidth;
+        action(4);
+        SendMessage(wnd,WM_MOUSEMOVE,0,MAKELPARAM(250,180));
+        check(brushCursor&&editorCursor==brushCursor&&cursorDiameter==startWidth,"Brush cursor");
+        SendMessage(wnd,WM_MOUSEWHEEL,MAKEWPARAM(MK_CONTROL,120),0);
+        check(cursorDiameter==startWidth+1,"Resize brush cursor");
+        SendMessage(wnd,WM_MOUSEWHEEL,MAKEWPARAM(MK_CONTROL,-120),0);
+        action(11);
+        SendMessage(wnd,WM_LBUTTONDOWN,0,MAKELPARAM(250,180));
+        SendMessage(wnd,WM_LBUTTONUP,0,MAKELPARAM(250,180));
+        check(!widthOpen&&drawing::empty(),"Closing width popup leaves canvas untouched");
+        drawing::reset();
+        SendMessage(wnd,WM_MOUSEMOVE,0,MAKELPARAM(250,180));
+        SendMessage(wnd,WM_LBUTTONDOWN,0,MAKELPARAM(250,180));
+        SendMessage(wnd,WM_KEYDOWN,VK_ESCAPE,0);
+        check(editorCursor==selectionCrosshair()&&!drawing::active(),"Escape restores crosshair immediately");
+        SendMessage(wnd,WM_LBUTTONUP,0,MAKELPARAM(250,180));
+        SendMessage(wnd,WM_TIMER,widthTimer,0);
+        action(3);
+        SendMessage(wnd,WM_MOUSEMOVE,0,MAKELPARAM(250,180));
+        check(editorCursor==LoadCursorW(nullptr,IDC_IBEAM),"Text cursor");
+        check(drawing::addText({180,190},L"Frame"),"Add text at current width");
+        ExportPixels small(sel);
+        SendMessage(wnd,WM_MOUSEWHEEL,MAKEWPARAM(MK_CONTROL,360),0);
+        ExportPixels afterScroll(sel);
+        check(small.data&&afterScroll.data&&!memcmp(small.data,afterScroll.data,
+              size_t(small.stride)*(sel.bottom-sel.top)*4),"Wheel preserves committed text");
+        drawing::width=startWidth;
+        drawing::reset();
+        SendMessage(wnd,WM_TIMER,widthTimer,0);
+        action(14);
+        for(int y=156;y<204;y++) for(int x=132;x<372;x++)
+            frame.data[y*frame.w+x]=x%2?(x<240?0xff0000:0xffffff):0;
+        drawing::begin({150,180});
+        drawing::finish({350,180},false);
+        draw(dc);
+        check(GetPixel(buffer,250,180)==RGB(127,127,127),"Mosaic preview");
+        {
+            ExportPixels result({137,159,365,202});
+            bool mixed=result.data!=nullptr;
+            for(int x=150;x<350&&mixed;x++){
+                DWORD pixel=result.data[21*result.stride+x-137]&0xffffff;
+                COLORREF preview=GetPixel(buffer,x,180);
+                mixed=pixel==RGB(GetBValue(preview),GetGValue(preview),GetRValue(preview))&&
+                      (pixel>>16)==127 && (x>=234||pixel==0x7f0000) && (x<246||pixel==0x7f7f7f);
+            }
+            check(mixed,"Mosaic crop continuous and aligned");
+            check(result.data&&(result.data[1]&0xffffff)==0,"Outside mosaic unchanged");
+        }
+        drawing::undo();
+        check(drawing::empty(),"Undo mosaic");
+        drawing::redo();
+        drawing::begin({250,163});
+        drawing::finish({250,163},false);
+        ExportPixels dot({250,163,251,164});
+        check(dot.data&&(*dot.data&0xffffff)==0x7f7f7f,"Single mosaic dab");
+        RECT redacted={137,159,365,202};
+        HGLOBAL memory=makeDib(redacted);
+        auto header=memory?(BITMAPINFOHEADER*)GlobalLock(memory):nullptr;
+        check(header&&(((DWORD*)(header+1))[21*228+113]&0xffffff)==0x7f7f7f,"Mosaic on clipboard DIB");
+        if(header) GlobalUnlock(memory);
+        if(memory) GlobalFree(memory);
+        for(int fmt=0;fmt<3;fmt++){
+            wchar_t name[40];swprintf(name,40,L"mosaic.%ls",extensions[fmt]);
+            bool written=encode(name,redacted,fmt,95);
+            Gdiplus::Bitmap exported(name);
+            Gdiplus::Color pixel;
+            check(written&&exported.GetPixel(113,21,&pixel)==Gdiplus::Ok&&
+                  abs(int(pixel.GetGreen())-127)<8,"Mosaic in saved image");
+        }
+        for(int y=156;y<204;y++) for(int x=132;x<372;x++)
+            frame.data[y*frame.w+x]=0xff000000u|(x<<8)|y;
+        drawing::reset();
+        drawing::tool=drawing::Select;
         WORD glyphs[3]{};
         auto previous=SelectObject(buffer,icons);
         DWORD found=GetGlyphIndicesW(buffer,L"\uE8C8\uE74E\uE711",3,glyphs,GGI_MARK_NONEXISTING_GLYPHS);
@@ -715,10 +833,15 @@ static int tests(){
         bool ok=true;
         for(int i=1;i<=100;i++){
             if(FAILED(capture(false))||!frame.data||!show(false)){ok=false;break;}
+            drawing::tool=drawing::Censor;
+            drawing::begin({20,20});
+            drawing::finish({125,80},false);
+            if(!brushOutline(drawing::diameter(drawing::Censor,i%64+1))) ok=false;
             HDC target=GetDC(wnd);
             draw(target);
             ReleaseDC(wnd,target);
             DestroyWindow(wnd);
+            if(brushCursor||drawing::mosaic) ok=false;
             if(i==1||i%10==0){
                 DWORD count=0;
                 GetProcessHandleCount(GetCurrentProcess(),&count);
