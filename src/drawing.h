@@ -323,6 +323,7 @@ static bool prepareMosaic(int index,Object& owner){
     if(owner.mosaic) return true;
     constexpr int block=12;
     if(!frame.data) return false;
+    int shift=0;
     Frame composite;
     const DWORD* source=frame.data;
     if(index){
@@ -331,30 +332,31 @@ static bool prepareMosaic(int index,Object& owner){
         Bitmap layer(frame.w,frame.h,frame.w*4,PixelFormat32bppRGB,(BYTE*)composite.data);
         Graphics g(&layer);
         if(g.SetSmoothingMode(SmoothingModeAntiAlias)!=Ok||g.SetPixelOffsetMode(PixelOffsetModeHighQuality)!=Ok) return false;
-        TextureBrush* previous=nullptr;
         for(int i=0;i<index;i++){
             Object item=objects[i];
-            if(item.mosaic) previous=item.mosaic;
+            if(item.type==Censor) shift=block/2-shift;
             if(textMoveNow&&i==movingTextIndex) item.points=&movingTextOrigin;
-            if(!drawStroke(g,item,previous)) return false;
+            if(!drawStroke(g,item,item.mosaic)) return false;
         }
         source=composite.data;
     }
-    Bitmap tiles((frame.w+block-1)/block,(frame.h+block-1)/block,PixelFormat32bppRGB);
+    // Offset alternate passes so averaging mixes neighboring tiles even on identical strokes.
+    Bitmap tiles((frame.w+shift+block-1)/block,(frame.h+shift+block-1)/block,PixelFormat32bppRGB);
     if(tiles.GetLastStatus()!=Ok) return false;
-    // Anchor tiles to the frozen screen so overlapping strokes and crops use the same averages.
-    for(int y=0;y<frame.h;y+=block) for(int x=0;x<frame.w;x+=block){
+    for(int y=-shift;y<frame.h;y+=block) for(int x=-shift;x<frame.w;x+=block){
         int r=0,g=0,b=0;
         int right=min(x+block,frame.w),bottom=min(y+block,frame.h);
-        for(int j=y;j<bottom;j++) for(int i=x;i<right;i++){
+        int left=max(0,x),top=max(0,y);
+        for(int j=top;j<bottom;j++) for(int i=left;i<right;i++){
             DWORD pixel=source[j*frame.w+i];
             r+=(pixel>>16)&255; g+=(pixel>>8)&255; b+=pixel&255;
         }
-        int n=(right-x)*(bottom-y);
-        if(tiles.SetPixel(x/block,y/block,Color(255,r/n,g/n,b/n))!=Ok) return false;
+        int n=(right-left)*(bottom-top);
+        if(tiles.SetPixel((x+shift)/block,(y+shift)/block,Color(255,r/n,g/n,b/n))!=Ok) return false;
     }
     auto brush=new TextureBrush(&tiles,WrapModeClamp);
-    if(!brush||brush->GetLastStatus()!=Ok||brush->ScaleTransform(block,block)!=Ok){
+    if(!brush||brush->GetLastStatus()!=Ok||brush->TranslateTransform(-shift,-shift)!=Ok||
+       brush->ScaleTransform(block,block)!=Ok){
         delete brush;
         return false;
     }
@@ -451,19 +453,13 @@ static bool renderGraphics(Gdiplus::Graphics& g,RECT selection,int originX,int o
        g.TranslateTransform((REAL)-originX,(REAL)-originY)!=Ok ||
        g.SetClip(RectF((REAL)selection.left,(REAL)selection.top,(REAL)w,(REAL)h),CombineModeReplace)!=Ok) return false;
     if(dirty&&g.SetClip(dirty,CombineModeIntersect)!=Ok) return false;
-    TextureBrush* mosaic=nullptr;
     for(int i=0;i<historyPosition+int(drawingNow);i++){
         Object& item=i==historyPosition?current:objects[i];
         if(item.kind==MoveTextEntry) continue;
-        // Consecutive strokes share the same source to avoid blurring twice.
-        if(item.type!=Censor) mosaic=nullptr;
-        else if(!mosaic){
-            if(!prepareMosaic(i,item)) return false;
-            mosaic=item.mosaic;
-        }
+        if(item.type==Censor&&!prepareMosaic(i,item)) return false;
         Object preview=item;
         if(textMoveNow&&i==movingTextIndex) preview.points=&movingTextOrigin;
-        if(!drawStroke(g,preview,mosaic)) return false;
+        if(!drawStroke(g,preview,item.mosaic)) return false;
     }
     return g.GetLastStatus()==Ok;
 }

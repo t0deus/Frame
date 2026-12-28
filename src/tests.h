@@ -382,7 +382,7 @@ static int tests(){
         drawing::reset();
         SendMessage(wnd,WM_TIMER,widthTimer,0);
         action(14);
-        for(int y=156;y<204;y++) for(int x=132;x<372;x++)
+        for(int y=132;y<204;y++) for(int x=132;x<372;x++)
             frame.data[y*frame.w+x]=x%2?(x<240?0xff0000:0xffffff):0;
         drawing::begin({150,180});
         drawing::finish({350,180},false);
@@ -400,12 +400,33 @@ static int tests(){
             check(mixed,"Mosaic crop continuous and aligned");
             check(result.data&&(result.data[1]&0xffffff)==0,"Outside mosaic unchanged");
         }
+        // A sharp boundary at x=240 must spread further with each pass.
+        auto sampleGreen=[](int x){
+            ExportPixels px({x,180,x+1,181});
+            return px.data?int((*px.data>>8)&255):-1;
+        };
+        drawing::begin({150,180});
+        drawing::finish({350,180},false);
+        int second=sampleGreen(237);
+        draw(dc);
+        check(second>0&&second<127&&sampleGreen(225)==0&&GetGValue(GetPixel(buffer,237,180))==second,
+              "Second mosaic mixes adjacent blocks in preview and export");
+        drawing::begin({150,180});
+        drawing::finish({350,180},false);
+        int third=sampleGreen(225);
+        check(third>0&&third<second,"Third mosaic spreads the transition");
+        drawing::undo();
+        check(sampleGreen(225)==0&&sampleGreen(237)==second,"Undo one mosaic layer");
+        drawing::redo();
+        check(sampleGreen(225)==third,"Redo one mosaic layer");
+        drawing::undo();
+        drawing::undo();
         drawing::undo();
         check(drawing::empty(),"Undo mosaic");
         drawing::redo();
-        drawing::begin({250,163});
-        drawing::finish({250,163},false);
-        ExportPixels dot({250,163,251,164});
+        drawing::begin({288,163});
+        drawing::finish({288,163},false);
+        ExportPixels dot({288,163,289,164});
         check(dot.data&&(*dot.data&0xffffff)==0x7f7f7f,"Single mosaic dab");
         RECT redacted={137,159,365,202};
         HGLOBAL memory=makeDib(redacted);
@@ -452,7 +473,7 @@ static int tests(){
             if(((value>>16)&255)>((value>>8)&255)+5) hasRed=true;
         }
         check(hasRed,"Mosaic includes text color");
-        for(int y=156;y<204;y++) for(int x=132;x<372;x++)
+        for(int y=132;y<204;y++) for(int x=132;x<372;x++)
             frame.data[y*frame.w+x]=0xff000000u|(x<<8)|y;
         drawing::reset();
         drawing::tool=drawing::Select;
