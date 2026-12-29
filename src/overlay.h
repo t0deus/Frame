@@ -456,7 +456,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
         }
         if(!drag&&hover==b) return 0;
         KillTimer(h,tipTimer);tipReady=false;hover=b;
-        if(b>=0&&!drag&&pressed<0) SetTimer(h,tipTimer,1000,nullptr);
+        if(b>=0&&!drag&&pressed<0) SetTimer(h,tipTimer,700,nullptr);
         break;
     }
     case WM_MOUSEWHEEL:{
@@ -517,7 +517,14 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM lp){
         }
         if(key==tipTimer){KillTimer(h,tipTimer);if(hover>=0&&pressed<0&&!drag&&!busy){tipReady=true;InvalidateRect(h,nullptr,FALSE);}return 0;}
         break;
+    case WM_KEYUP:
     case WM_KEYDOWN:
+        if(key==VK_SHIFT&&drawing::active()&&(drawing::current.type==drawing::Line||drawing::current.type==drawing::Arrow)){
+            POINT cursor;
+            if(GetCursorPos(&cursor)&&ScreenToClient(h,&cursor)) drawing::move(cursor,msg==WM_KEYDOWN);
+            break;
+        }
+        if(msg==WM_KEYUP) return DefWindowProc(h,msg,key,lp);
         if(widthOpen){
             if(key==VK_ESCAPE||key==VK_RETURN){widthOpen=false;break;}
             if(key==VK_LEFT||key==VK_RIGHT){

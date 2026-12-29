@@ -18,6 +18,7 @@ inline int diameter(Tool t,int size){
 
 struct Object {
     Gdiplus::TextureBrush* mosaic;
+    RECT mosaicArea;
     EntryKind kind;
     Tool type;
     COLORREF color;
@@ -209,6 +210,18 @@ inline void move(POINT p,bool shift) {
     if(!drawingNow) return;
 
     if(current.type==Brush || current.type==Marker || current.type==Censor) addPoint(current,p);
+    else if(shift && (current.type==Line || current.type==Arrow) && current.count>=2){
+        POINT a=current.points[0];
+        int dx=p.x-a.x,dy=p.y-a.y;
+        // Project onto the closest multiple of 45 degrees (tan 22.5 degrees).
+        if(abs(dy)<=abs(dx)*0.41421356) p.y=a.y;
+        else if(abs(dx)<=abs(dy)*0.41421356) p.x=a.x;
+        else {
+            int d=(abs(dx)+abs(dy)+1)/2;
+            p={a.x+(dx<0?-d:d),a.y+(dy<0?-d:d)};
+        }
+        current.points[1]=p;
+    }
     else if(current.count>=2) current.points[1]=shift &&
         (current.type==RectangleTool || current.type==EllipseTool)
         ? constrained(current.points[0],p) : p;
@@ -320,46 +333,68 @@ static Gdiplus::Color objectColor(const Object& o) {
 static bool drawStroke(Gdiplus::Graphics& g,const Object& o,Gdiplus::TextureBrush* mosaic);
 static bool prepareMosaic(int index,Object& owner){
     using namespace Gdiplus;
-    if(owner.mosaic) return true;
-    constexpr int block=12;
-    if(!frame.data) return false;
+    if(!frame.data||!owner.count) return false;
+    constexpr int block=4;
+    int radius=diameter(Censor,owner.width)/2+1;
+    POINT p=owner.points[0];
+    RECT area={p.x,p.y,p.x+1,p.y+1};
+    for(int i=1;i<owner.count;i++){
+        p=owner.points[i];
+        area.left=min(area.left,p.x); area.top=min(area.top,p.y);
+        area.right=max(area.right,p.x+1); area.bottom=max(area.bottom,p.y+1);
+    }
+    InflateRect(&area,radius,radius);
+    RECT screenRect={0,0,frame.w,frame.h};
+    if(!IntersectRect(&area,&area,&screenRect)) return false;
+    RECT cached=owner.mosaicArea;
+    if(owner.mosaic && area.left>=cached.left && area.top>=cached.top &&
+       area.right<=cached.right && area.bottom<=cached.bottom) return true;
+    // Reserve space for the next mouse moves, keeping tile boundaries screen-aligned.
+    if(&owner==&current) InflateRect(&area,48,48);
     int shift=0;
+    for(int i=0;i<index;i++) if(objects[i].type==Censor) shift=block/2-shift;
+    auto align=[&](int v){return (max(0,v)+shift)/block*block-shift;};
+    area.left=max(0,align(area.left)); area.top=max(0,align(area.top));
+    area.right=min(frame.w,align(area.right+block-1));
+    area.bottom=min(frame.h,align(area.bottom+block-1));
+    int w=area.right-area.left,h=area.bottom-area.top;
     Frame composite;
-    const DWORD* source=frame.data;
+    if(!composite.init(w,h)) return false;
+    for(int y=0;y<h;y++) memcpy(composite.data+y*w,frame.data+(area.top+y)*frame.w+area.left,w*4);
+    Bitmap layer(w,h,w*4,PixelFormat32bppRGB,(BYTE*)composite.data);
+    if(layer.GetLastStatus()!=Ok) return false;
     if(index){
-        if(!composite.init(frame.w,frame.h)) return false;
-        memcpy(composite.data,frame.data,size_t(frame.w)*frame.h*4);
-        Bitmap layer(frame.w,frame.h,frame.w*4,PixelFormat32bppRGB,(BYTE*)composite.data);
         Graphics g(&layer);
-        if(g.SetSmoothingMode(SmoothingModeAntiAlias)!=Ok||g.SetPixelOffsetMode(PixelOffsetModeHighQuality)!=Ok) return false;
+        if(g.SetSmoothingMode(SmoothingModeAntiAlias)!=Ok||g.SetPixelOffsetMode(PixelOffsetModeHighQuality)!=Ok||
+           g.TranslateTransform(-area.left,-area.top)!=Ok) return false;
         for(int i=0;i<index;i++){
             Object item=objects[i];
-            if(item.type==Censor) shift=block/2-shift;
+            RECT overlap;
+            if(item.type==Censor&&!IntersectRect(&overlap,&area,&item.mosaicArea)) continue;
             if(textMoveNow&&i==movingTextIndex) item.points=&movingTextOrigin;
             if(!drawStroke(g,item,item.mosaic)) return false;
         }
-        source=composite.data;
     }
-    // Offset alternate passes so averaging mixes neighboring tiles even on identical strokes.
-    Bitmap tiles((frame.w+shift+block-1)/block,(frame.h+shift+block-1)/block,PixelFormat32bppRGB);
-    if(tiles.GetLastStatus()!=Ok) return false;
-    for(int y=-shift;y<frame.h;y+=block) for(int x=-shift;x<frame.w;x+=block){
+    // Fill at native resolution so GDI+ cannot interpolate between adjacent tiles.
+    for(int y=align(area.top);y<area.bottom;y+=block) for(int x=align(area.left);x<area.right;x+=block){
         int r=0,g=0,b=0;
-        int right=min(x+block,frame.w),bottom=min(y+block,frame.h);
-        int left=max(0,x),top=max(0,y);
+        int left=max(0,x-area.left),top=max(0,y-area.top);
+        int right=min(w,x+block-area.left),bottom=min(h,y+block-area.top);
         for(int j=top;j<bottom;j++) for(int i=left;i<right;i++){
-            DWORD pixel=source[j*frame.w+i];
+            DWORD pixel=composite.data[j*w+i];
             r+=(pixel>>16)&255; g+=(pixel>>8)&255; b+=pixel&255;
         }
         int n=(right-left)*(bottom-top);
-        if(tiles.SetPixel((x+shift)/block,(y+shift)/block,Color(255,r/n,g/n,b/n))!=Ok) return false;
+        DWORD color=0xff000000|((r/n)<<16)|((g/n)<<8)|(b/n);
+        for(int j=top;j<bottom;j++) for(int i=left;i<right;i++) composite.data[j*w+i]=color;
     }
-    auto brush=new TextureBrush(&tiles,WrapModeClamp);
-    if(!brush||brush->GetLastStatus()!=Ok||brush->TranslateTransform(-shift,-shift)!=Ok||
-       brush->ScaleTransform(block,block)!=Ok){
+    auto brush=new TextureBrush(&layer,WrapModeClamp);
+    if(!brush||brush->GetLastStatus()!=Ok||brush->TranslateTransform(area.left,area.top)!=Ok){
         delete brush;
         return false;
     }
+    delete owner.mosaic;
+    owner.mosaicArea=area;
     owner.mosaic=brush;
     return true;
 }

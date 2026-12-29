@@ -3,6 +3,9 @@ static int tests(){
     FILE* f=fopen("checks.txt","w");
     if(!f) return 99;
     int failures=0;
+    // Synthetic input starts with no modifiers held in this test thread.
+    BYTE initialKeys[256]{};
+    SetKeyboardState(initialKeys);
     auto check=[&](bool pass,const char* name){
         fprintf(f,"%s %s\n",pass?"PASS":"FAIL",name);fflush(f);
         if(!pass) ++failures;
@@ -286,8 +289,18 @@ static int tests(){
             draw(dc);
             check(hover==i,"Hover action");
             check(!tipReady,"Tooltip waits");
-            SendMessage(wnd,WM_TIMER,tipTimer,0);
-            check(tipReady,"Tooltip after one second");
+            if(i==0){
+                ULONGLONG start=GetTickCount64();
+                MSG timer{};
+                while(!tipReady&&GetTickCount64()-start<1500){
+                    if(PeekMessage(&timer,wnd,WM_TIMER,WM_TIMER,PM_REMOVE)) DispatchMessage(&timer);
+                    else Sleep(5);
+                }
+                auto elapsed=GetTickCount64()-start;
+                fprintf(f,"Tooltip delay %llu ms\n",elapsed);
+                check(tipReady&&elapsed>=650&&elapsed<950,"Tooltip near 700 ms");
+            }else SendMessage(wnd,WM_TIMER,tipTimer,0);
+            check(tipReady,"Tooltip after timer");
             POINT inside={a.left+1,a.top+1};
             SendMessage(wnd,WM_MOUSEMOVE,0,MAKELPARAM(inside.x,inside.y));
             check(tipReady,"Tooltip timer survives movement inside button");
@@ -400,6 +413,14 @@ static int tests(){
             check(mixed,"Mosaic crop continuous and aligned");
             check(result.data&&(result.data[1]&0xffffff)==0,"Outside mosaic unchanged");
         }
+        drawing::begin({0,180});
+        draw(dc);
+        int firstRight=drawing::current.mosaicArea.right;
+        drawing::move({345,180},false);
+        draw(dc);
+        check(firstRight<150&&drawing::current.mosaicArea.right>=357&&GetGValue(GetPixel(buffer,239,180))==63,
+              "Growing mosaic from screen edge");
+        drawing::cancel();
         // A sharp boundary at x=240 must spread further with each pass.
         auto sampleGreen=[](int x){
             ExportPixels px({x,180,x+1,181});
@@ -407,18 +428,21 @@ static int tests(){
         };
         drawing::begin({150,180});
         drawing::finish({350,180},false);
-        int second=sampleGreen(237);
+        int second=sampleGreen(239);
+        check(sampleGreen(237)==0&&sampleGreen(238)==second&&sampleGreen(241)==second&&sampleGreen(242)==127,
+              "Sharp 4px tiles on second pass");
+        check(drawing::objects[1].mosaicArea.right-drawing::objects[1].mosaicArea.left<360,"Local mosaic cache");
         draw(dc);
-        check(second>0&&second<127&&sampleGreen(225)==0&&GetGValue(GetPixel(buffer,237,180))==second,
+        check(second>0&&second<127&&sampleGreen(237)==0&&GetGValue(GetPixel(buffer,239,180))==second,
               "Second mosaic mixes adjacent blocks in preview and export");
         drawing::begin({150,180});
         drawing::finish({350,180},false);
-        int third=sampleGreen(225);
+        int third=sampleGreen(237);
         check(third>0&&third<second,"Third mosaic spreads the transition");
         drawing::undo();
-        check(sampleGreen(225)==0&&sampleGreen(237)==second,"Undo one mosaic layer");
+        check(sampleGreen(237)==0&&sampleGreen(239)==second,"Undo one mosaic layer");
         drawing::redo();
-        check(sampleGreen(225)==third,"Redo one mosaic layer");
+        check(sampleGreen(237)==third,"Redo one mosaic layer");
         drawing::undo();
         drawing::undo();
         drawing::undo();
@@ -774,6 +798,20 @@ static int tests(){
         draw(dc);
         check(GetPixel(buffer,320,285)!=RGB(250,250,250),"Rectangle visible in preview");
         check(frame.data[285*800+320]==0xfffafafa,"Frozen pixels untouched");
+        for(int tool=drawing::Line;tool<=drawing::Arrow;tool++){
+            drawing::reset();
+            drawing::tool=drawing::Tool(tool);
+            drawing::begin({200,200});
+            drawing::move({150,190},true);
+            check(drawing::current.points[1].y==200,"Shift horizontal");
+            drawing::move({207,240},true);
+            check(drawing::current.points[1].x==200,"Shift vertical");
+            drawing::move({207,240},false);
+            check(drawing::current.points[1].x==207,"Release Shift");
+            drawing::finish({165,225},true);
+            POINT end=drawing::objects[0].points[1];
+            check(end.x==170&&end.y==230,"Shift diagonal");
+        }
         for(int id=8;id<=9;id++){
             drawing::reset();
             selectTool(id);
