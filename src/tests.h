@@ -49,6 +49,10 @@ static int tests(){
     if(GetTempFileName(L".",L"ini",0,testIni)){
         GetFullPathName(testIni,MAX_PATH,ini,nullptr);
         WritePrivateProfileString(L"Custom",L"Keep",L"42",ini);
+        auto release=parseReleaseVersion(L"1.2.3");
+        check(newReleaseNotice(release),"First notice for release");
+        WritePrivateProfileStringW(L"Updates",L"NotifiedVersion",L"1.2.3",ini);
+        check(!newReleaseNotice(release)&&newReleaseNotice(release+1),"Notify once per release");
         Config sample=cfg,readBack{};
         sample.forceDxgi=1;
         sample.quality=73;
@@ -127,6 +131,7 @@ static int tests(){
     check(bound,"Hotkeys");
     taskbar=RegisterWindowMessage(L"TaskbarCreated");
     SendMessage(host,WM_APP+2,0,0);
+    check(!checking,"Settings do not start a release check");
     HWND first=settings;
     SendMessage(host,WM_APP+2,0,0);
     check(first&&first==settings,"Repeat activation reuses settings");

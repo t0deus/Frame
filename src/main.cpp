@@ -19,6 +19,25 @@ static int max(int a,int b){return a>b?a:b;}
 #include "output.h"
 
 static LPCWSTR clipError(){return tr(L"Cannot access clipboard.",L"Нет доступа к буферу обмена.");}
+static bool updateBalloon;
+static bool newReleaseNotice(ULONGLONG version){
+    wchar_t previous[32]{};
+    GetPrivateProfileStringW(L"Updates",L"NotifiedVersion",L"",previous,_countof(previous),ini);
+    return version>parseReleaseVersion(previous);
+}
+static void notifyRelease(ULONGLONG version){
+    if(!newReleaseNotice(version)) return;
+    wchar_t label[32];
+    swprintf(label,_countof(label),L"%u.%u.%u",unsigned(version>>32),unsigned(version>>16&65535),unsigned(version&65535));
+    tray.uFlags=NIF_INFO;
+    tray.dwInfoFlags=NIIF_INFO|NIIF_NOSOUND;
+    swprintf(tray.szInfoTitle,_countof(tray.szInfoTitle),tr(L"Frame %ls is available",L"Доступна версия Frame %ls"),label);
+    wcscpy_s(tray.szInfo,tr(L"Click to open update settings.",L"Нажмите, чтобы открыть настройки обновления."));
+    if(Shell_NotifyIcon(NIM_MODIFY,&tray)){
+        updateBalloon=true;
+        WritePrivateProfileStringW(L"Updates",L"NotifiedVersion",label,ini);
+    }
+}
 static void done(bool file){
     if(cfg.sound) MessageBeep(MB_OK);
     if(file&&cfg.notify){
@@ -26,7 +45,7 @@ static void done(bool file){
         tray.dwInfoFlags=NIIF_INFO|NIIF_NOSOUND;
         lstrcpyn(tray.szInfoTitle,tr(L"Open latest screenshot",L"Открыть последний снимок"),64);
         lstrcpyn(tray.szInfo,saved,256);
-        Shell_NotifyIcon(NIM_MODIFY,&tray);
+        if(Shell_NotifyIcon(NIM_MODIFY,&tray)) updateBalloon=false;
     }
 }
 #include "overlay.h"
@@ -114,7 +133,6 @@ static LRESULT CALLBACK dispatch(HWND h,UINT m,WPARAM wp,LPARAM lp){
                 DestroyWindow(h);
             }else{
                 EnableWindow(settings,TRUE);
-                updateCheckStarted=false;
                 latestFrameVersion=0;
                 checkSucceeded=false;
                 showFrameUpdate();
@@ -130,6 +148,8 @@ static LRESULT CALLBACK dispatch(HWND h,UINT m,WPARAM wp,LPARAM lp){
         checking=false;
         checkSucceeded=lp!=0;
         latestFrameVersion=wp;
+        if(startupCheck&&wp) notifyRelease(wp);
+        startupCheck=false;
         showFrameUpdate();
         return 0;
     case WM_APP+2:
@@ -141,6 +161,14 @@ static LRESULT CALLBACK dispatch(HWND h,UINT m,WPARAM wp,LPARAM lp){
     case WM_HOTKEY: shoot(wp==2);return 0;
     case WM_APP+1:
         if(lp==WM_LBUTTONUP&&!overlay::wnd) shoot(false);
+        if(lp==NIN_BALLOONUSERCLICK&&updateBalloon){
+            if(!editorActive()){
+                preferences();
+                TabCtrl_SetCurSel(GetDlgItem(settings,10),3);
+                tabPage();
+            }
+            return 0;
+        }
         if(lp==NIN_BALLOONUSERCLICK&&saved[0]){
             wchar_t args[MAX_PATH+32];
             swprintf(args,MAX_PATH+32,L"/select,\"%ls\"",saved);
@@ -233,6 +261,7 @@ int WINAPI WinMain(HINSTANCE app,HINSTANCE,char* cmd,int){
     taskbar=RegisterWindowMessage(L"TaskbarCreated");
     initIcon();
     if(!addIcon()){error(host,tr(L"Tray unavailable.",L"Недоступен системный трей."));return 3;}
+    queueFrameReleaseCheck(true);
     if(!startup) repairStartupPath();
     if(repairKeys){
         preferences();

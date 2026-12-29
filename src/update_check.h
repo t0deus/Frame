@@ -3,8 +3,8 @@
 #include <winver.h>
 
 static constexpr UINT updateResultMessage=WM_APP+4;
-static ULONGLONG latestFrameVersion,lastUpdateCheck;
-static bool updateCheckStarted;
+static ULONGLONG latestFrameVersion;
+static bool startupCheck;
 static bool checking;
 static HANDLE updater,updateReady;
 static constexpr UINT_PTR updateTimer=73;
@@ -80,14 +80,12 @@ static DWORD WINAPI checkFrameRelease(void* recipient){
     return 0;
 }
 
-static void queueFrameReleaseCheck(bool force=false){
-    ULONGLONG now=GetTickCount64();
-    if(checking||updater||(!force&&updateCheckStarted&&now-lastUpdateCheck<5*60*1000)) return;
+static void queueFrameReleaseCheck(bool automatic){
+    if(checking||updater) return;
     HANDLE thread=CreateThread(nullptr,0,checkFrameRelease,host,0,nullptr);
     if(thread){
         CloseHandle(thread);
-        lastUpdateCheck=now;
-        updateCheckStarted=true;
+        startupCheck=automatic;
         checking=true;
     }
 }

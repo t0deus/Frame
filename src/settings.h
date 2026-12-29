@@ -302,7 +302,6 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
         SendDlgItemMessage(h,44,TBM_SETRANGE,TRUE,MAKELONG(1,100));
         SendDlgItemMessage(h,43,EM_SETLIMITTEXT,3,0);
         SetDlgItemInt(h,43,cfg.quality,FALSE);
-        queueFrameReleaseCheck();
         localize();
         return TRUE;
     }
@@ -340,7 +339,7 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM wp,LPARAM lp){
     int id=LOWORD(wp);
     if(id==55){
         if(checking||TabCtrl_GetCurSel(GetDlgItem(h,10))!=3) return TRUE;
-        if(!latestFrameVersion){queueFrameReleaseCheck(true);showFrameUpdate();return TRUE;}
+        if(!latestFrameVersion){queueFrameReleaseCheck(false);showFrameUpdate();return TRUE;}
         if(editorActive()){
             error(h,tr(L"Finish the screenshot first.",L"Сначала завершите работу со снимком."));
             return TRUE;
